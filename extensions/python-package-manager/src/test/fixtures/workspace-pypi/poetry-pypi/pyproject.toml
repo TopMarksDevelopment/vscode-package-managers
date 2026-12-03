@@ -1,0 +1,16 @@
+[project]
+name = "poetry-pypi"
+version = "0.1.0"
+description = "A Poetry project locked against PyPI itself, for the source forms a real lock writes"
+requires-python = ">=3.9"
+dependencies = ["idna (>=3.4)", "six (==1.16.0)"]
+
+[dependency-groups]
+dev = ["iniconfig (>=2.0)"]
+
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,18 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/2 200 
+content-type: application/json
+date: Thu, 19 Nov 2026 16:32:19 GMT
+x-request_uri: /solrsearch/select?q=guava&rows=100000&wt=json
+x-query_string: q=guava&core=&start=&rows=20&wt=json
+server: nginx
+x-cache: Miss from cloudfront
+via: 1.1 3f3beceaf2581b9ffd0d3558ca843cb8.cloudfront.net (CloudFront)
+x-amz-cf-pop: ORD56-P17
+x-amz-cf-id: fE-z_hcGAyP14qOKWGfF3JqvDjFtZ4ni8uJm6PiykEfDwCVHPJjxng==
+x-xss-protection: 1; mode=block
+x-frame-options: SAMEORIGIN
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+strict-transport-security: max-age=31536000
+

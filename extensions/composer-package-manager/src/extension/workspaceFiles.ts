@@ -1,0 +1,42 @@
+import * as vscode from 'vscode';
+
+import type { WorkspaceFiles } from './projects';
+
+/** The search skips vendor trees up front: walking an installed tree is slow and finds nothing. */
+const EXCLUDED = '**/{node_modules,vendor,.git,out,dist,build,coverage}/**';
+
+/** Locations are URI strings, which keeps them serializable for the webview and for messages. */
+export const vscodeWorkspaceFiles: WorkspaceFiles = {
+  displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
+
+  async findManifests() {
+    const uris = await vscode.workspace.findFiles('**/composer.json', EXCLUDED);
+    // Only files on this machine's disk: a project is run in its folder's `fsPath`, and a workspace
+    // folder of another scheme, which a committed `.code-workspace` can list, still has one
+    // (`x-any:/` gives `/`) that is not the project's.
+    return uris.filter((uri) => uri.scheme === 'file').map((uri) => uri.toString());
+  },
+
+  join: (location, ...segments) =>
+    vscode.Uri.joinPath(vscode.Uri.parse(location), ...segments).toString(),
+
+  name: (location) => {
+    const path = vscode.Uri.parse(location).path;
+    return path.slice(path.lastIndexOf('/') + 1);
+  },
+
+  async readText(location) {
+    const uri = vscode.Uri.parse(location);
+
+    // The manager declares no virtual workspaces, so a location of another scheme is not read.
+    if (uri.scheme !== 'file') {
+      return undefined;
+    }
+
+    try {
+      return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+    } catch {
+      return undefined;
+    }
+  },
+};

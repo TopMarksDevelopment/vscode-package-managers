@@ -1,0 +1,129 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run NuGet Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/nuget-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run JavaScript Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/javascript-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Composer Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/composer-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Cargo Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/cargo-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Go Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/go-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Python Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/python-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Maven Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/maven-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Dart Manager",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/dart-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    },
+    {
+      "name": "Run Package Manager Family",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/package-manager-container",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/nuget-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/javascript-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/composer-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/cargo-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/go-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/python-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/maven-package-manager",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/dart-package-manager",
+        "${workspaceFolder}/sandbox"
+      ],
+      "debugWebviews": true,
+      "outFiles": ["${workspaceFolder}/extensions/*/out/**/*.js"],
+      "preLaunchTask": "npm: watch"
+    }
+  ]
+}

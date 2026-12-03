@@ -1,0 +1,13 @@
+[project]
+name = "standalone"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["delta==1.0.0"]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "scratch"
+url = "http://127.0.0.1:18700/simple/"
+default = true

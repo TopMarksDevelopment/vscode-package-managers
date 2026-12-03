@@ -1,0 +1,7 @@
+[workspace]
+members = ["app", "helper"]
+exclude = ["library"]
+resolver = "2"
+
+[workspace.dependencies]
+log = "0.4"

@@ -1,0 +1,442 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.join(__dirname, '..', '..', '..');
+const WORKFLOWS = path.join(ROOT, '.github', 'workflows');
+
+const workflows = readdirSync(WORKFLOWS)
+  .filter((name) => /\.ya?ml$/u.test(name))
+  .map((name) => ({ name, text: readFileSync(path.join(WORKFLOWS, name), 'utf8') }));
+
+/** The text of each job under `jobs:`, by the id it is given at two spaces of indent. */
+function jobsOf(text: string): Map<string, string> {
+  const body = text.slice(text.indexOf('\njobs:\n') + '\njobs:\n'.length);
+  const jobs = new Map<string, string>();
+  const starts = [...body.matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gmu)];
+
+  starts.forEach((start, index) => {
+    jobs.set(start[1] ?? '', body.slice(start.index, starts[index + 1]?.index ?? body.length));
+  });
+
+  return jobs;
+}
+
+function workflowText(workflow: string): string {
+  const found = workflows.find(({ name }) => name === workflow);
+  assert.ok(found, workflow);
+
+  return found.text;
+}
+
+/** The text of one job of one workflow, or a failed assertion if either is missing. */
+function job(workflow: string, id: string): string {
+  const found = workflows.find(({ name }) => name === workflow);
+  assert.ok(found, workflow);
+  const text = jobsOf(found.text).get(id);
+  assert.ok(text, `${workflow}: ${id}`);
+
+  return text;
+}
+
+/** The `run: |` script of the step a job names, as bash would be given it. */
+function runOf(jobText: string, step: string): string {
+  const start = jobText.indexOf(`- name: ${step}\n`);
+  assert.ok(start >= 0, step);
+  const lines = jobText.slice(start).split('\n');
+  const run = lines.findIndex((line) => /^ {8}run: \|$/u.test(line));
+  assert.ok(run > 0, step);
+  const body: string[] = [];
+
+  for (const line of lines.slice(run + 1)) {
+    if (line.trim() !== '' && !line.startsWith(' '.repeat(10))) {
+      break;
+    }
+    body.push(line.slice(10));
+  }
+
+  return body.join('\n');
+}
+
+/** The line, outside comments, where a command first appears, so steps can be put in order; -1 if none. */
+function stepAt(text: string, command: RegExp): number {
+  return text.split('\n').findIndex((line) => !/^\s*#/u.test(line) && command.test(line));
+}
+
+describe('the GitHub workflows', () => {
+  it('use an action only by the commit it is, so a moved tag cannot change what runs', () => {
+    for (const { name, text } of workflows) {
+      const uses = [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/gmu)];
+
+      assert.ok(uses.length > 0, name);
+
+      for (const [, action, rest] of uses) {
+        assert.match(action ?? '', /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/u, `${name}: ${action ?? ''}`);
+        // The version, so a person and Dependabot can see what the commit is: the tag as the action
+        // names it, with a `v` or without (setup-php's tags have none).
+        assert.match(rest ?? '', /^\s+#\s*v?\d+(?:\.\d+)*\s*$/u, `${name}: ${action ?? ''}`);
+      }
+    }
+  });
+
+  it('give the token only what each job needs, and none of them write access by default', () => {
+    for (const { name, text } of workflows) {
+      assert.match(text, /^permissions:\s*(?:\{\}|\n {2}contents: read)\s*$/mu, name);
+      assert.doesNotMatch(text, /pull_request_target/u, name);
+    }
+  });
+
+  it('give every job a time limit, so a hung job cannot run for six hours', () => {
+    for (const { name, text } of workflows) {
+      const jobs = jobsOf(text);
+
+      assert.ok(jobs.size > 0, name);
+
+      for (const [id, job] of jobs) {
+        assert.match(job, /^ {4}timeout-minutes: \d+\s*$/mu, `${name}: ${id}`);
+      }
+    }
+  });
+
+  it('install dependencies without running the install scripts of any of them', () => {
+    for (const { name, text } of workflows) {
+      for (const [, command] of text.matchAll(/run:\s*(npm (?:ci|install)\b.*)$/gmu)) {
+        assert.match(command ?? '', /--ignore-scripts/u, `${name}: ${command ?? ''}`);
+      }
+    }
+  });
+
+  it('let one job ask for an OIDC token, behind the environment, that builds and tests nothing', () => {
+    // Trusted Publishing: no Marketplace credential is stored, in any workflow.
+    for (const { name, text } of workflows) {
+      assert.doesNotMatch(text, /VSCE_PAT|secrets\.|--pat\b|--azure-credential/u, name);
+      // Not for the whole workflow: only a job may be given it.
+      assert.doesNotMatch(text.slice(0, text.indexOf('\njobs:\n')), /id-token/u, name);
+    }
+
+    const holders = workflows.flatMap(({ name, text }) =>
+      [...jobsOf(text)]
+        .filter(([, job]) => /id-token/u.test(job))
+        .map(([id, job]) => ({ name, id, job })),
+    );
+
+    assert.deepEqual(
+      holders.map(({ name, id }) => `${name}: ${id}`),
+      ['publish.yml: publish'],
+    );
+
+    const { id, job } = holders[0] ?? { id: '', job: '' };
+
+    assert.match(job, /^ {4}permissions:\n {6}contents: read\n {6}id-token: write\n {4}\S/mu, id);
+    assert.match(job, /^ {4}environment: marketplace\s*$/mu, id);
+    assert.doesNotMatch(job, /npm (?:run|test)\b|xvfb|setup-dotnet/u, id);
+    assert.doesNotMatch(job, /contents:\s*write/u, id);
+    assert.match(job, /persist-credentials:\s*false/u, id);
+    assert.match(job, /needs:/u, id);
+  });
+
+  it('restore no cache in Publish or a job that can ask for a token, so no other job can plant what it runs', () => {
+    // Every job of `publish.yml`, not only the one that asks for a token: what the build job packages
+    // is published unrebuilt, and CI on `main` saves the same cache key.
+    const holders = workflows.flatMap(({ name, text }) =>
+      [...jobsOf(text)].filter(
+        ([, job]) => name === 'publish.yml' || /id-token: write|secrets\./u.test(job),
+      ),
+    );
+
+    assert.ok(holders.length >= 3);
+
+    for (const [id, job] of holders) {
+      // A cache entry another job saved is a tar archive unpacked on this runner before a token is
+      // asked for, so it could replace the Node.js that runs `vsce publish`.
+      assert.doesNotMatch(job, /actions\/cache\b|^\s+cache:/mu, id);
+      // setup-node turns its cache on by itself when `package.json` names a package manager.
+      for (const [step] of job.matchAll(/uses: actions\/setup-node@[\s\S]*?(?=\n {6}- |$)/gu)) {
+        assert.match(step, /^\s+package-manager-cache: false\s*$/mu, id);
+      }
+    }
+  });
+
+  it('give write access to a job with no secret, and only to attach what was built', () => {
+    const publish = workflows.find(({ name }) => name === 'publish.yml');
+    assert.ok(publish);
+
+    for (const [id, job] of jobsOf(publish.text)) {
+      if (/contents:\s*write/u.test(job)) {
+        assert.doesNotMatch(job, /secrets\.|environment:|id-token/u, id);
+        assert.doesNotMatch(job, /npm (?:ci|run|test)\b/u, id);
+      }
+    }
+
+    assert.match(publish.text, /contents:\s*write/u);
+  });
+
+  it('scan every commit a push or pull request adds for secrets, with gitleaks checked by its hash', () => {
+    const linux = job('ci.yml', 'linux');
+    const scan = stepAt(linux, /gitleaks git\b/u);
+
+    assert.ok(stepAt(linux, /scripts\/install-gitleaks\.sh/u) >= 0);
+    assert.ok(scan > stepAt(linux, /scripts\/install-gitleaks\.sh/u));
+    // The range of the change, so a secret added and removed in one push is still in it.
+    assert.match(linux, /--log-opts="\$BASE\.\.HEAD"/u);
+    assert.match(linux, /fetch-depth: 0/u);
+
+    const installer = readFileSync(path.join(ROOT, 'scripts', 'install-gitleaks.sh'), 'utf8');
+
+    assert.match(installer, /^VERSION=\d+\.\d+\.\d+$/mu);
+    assert.match(installer, /^SHA256=[0-9a-f]{64}$/mu);
+    assert.match(installer, /sha256sum --check/u);
+  });
+
+  it('run the Dart manager\u2019s real-Dart tests in the Linux job, with Dart checked by its hash', () => {
+    const linux = job('ci.yml', 'linux');
+    const install = stepAt(linux, /scripts\/install-dart\.sh/u);
+
+    // A step of the Linux job, not a job of its own, before the tests that need it.
+    assert.ok(install >= 0);
+    assert.ok(stepAt(linux, /npm run check\b/u) > install);
+    // A skip is a failure there: the step that runs the unit tests says Dart is expected.
+    assert.match(linux, /env:\n\s+REQUIRE_DART: '1'\n\s+run: npm run check\s*$/mu);
+
+    for (const [id, other] of jobsOf(workflowText('ci.yml'))) {
+      if (id !== 'linux') {
+        assert.doesNotMatch(other, /install-dart|REQUIRE_DART/u, id);
+      }
+    }
+
+    const installer = readFileSync(path.join(ROOT, 'scripts', 'install-dart.sh'), 'utf8');
+
+    assert.match(installer, /^VERSION=\d+\.\d+\.\d+$/mu);
+    assert.match(installer, /^SHA256=[0-9a-f]{64}$/mu);
+    assert.match(installer, /sha256sum --check --strict/u);
+    assert.match(installer, /https:\/\/storage\.googleapis\.com\/dart-archive\//u);
+    // Checked before it is unpacked or put on the PATH.
+    assert.ok(installer.indexOf('sha256sum --check') < installer.indexOf('unzip'));
+    assert.ok(installer.indexOf('unzip') < installer.indexOf('GITHUB_PATH'));
+  });
+
+  it('install uv and Poetry, and all Poetry needs, by hash and from wheels alone', () => {
+    const linux = job('ci.yml', 'linux');
+    const install = stepAt(linux, /scripts\/install-python-tools\.sh/u);
+
+    assert.ok(install >= 0);
+    assert.ok(stepAt(linux, /npm run check\b/u) > install);
+
+    for (const { name, text } of workflows) {
+      // pipx and a bare pip install take whatever the index serves for a version.
+      assert.doesNotMatch(text, /pipx install|pip install/u, name);
+    }
+
+    const installer = readFileSync(path.join(ROOT, 'scripts', 'install-python-tools.sh'), 'utf8');
+
+    assert.match(installer, /--require-hashes --only-binary :all: --requirement /u);
+    assert.doesNotMatch(installer, /--no-deps|--trusted-host|--index-url|--extra-index-url/u);
+
+    for (const [tool, version] of [
+      ['uv', '0.11.32'],
+      ['poetry', '2.4.3'],
+    ] as const) {
+      const requirements = readFileSync(
+        path.join(ROOT, 'scripts', 'python-tools', `${tool}.txt`),
+        'utf8',
+      );
+      // Each requirement: an exact version, then at least one SHA-256 of a file of it.
+      const entries = requirements
+        .split('\n')
+        .filter((line) => line !== '' && !line.trimStart().startsWith('#'))
+        .join('\n')
+        .split(/\n(?=\S)/u);
+
+      assert.ok(entries.length > 0, tool);
+      assert.match(requirements, new RegExp(`^${tool}==${version.replace(/\./gu, '\\.')} `, 'mu'));
+      for (const entry of entries) {
+        assert.match(
+          entry,
+          /^[a-z0-9-]+==[\w.]+(?: ;[^\\\n]*)? \\\n(?: {4}--hash=sha256:[0-9a-f]{64}(?: \\)?\n?)+$/u,
+          `${tool}: ${entry.split('\n')[0] ?? ''}`,
+        );
+      }
+      assert.doesNotMatch(requirements, /^-[^-]|^--(?!hash)|^ +-(?!-hash)/mu, tool);
+    }
+  });
+
+  it('scan the tree Publish packages for secrets before it is packaged', () => {
+    const build = job('publish.yml', 'build');
+    const scan = stepAt(build, /gitleaks dir\b/u);
+
+    assert.ok(scan > stepAt(build, /scripts\/install-gitleaks\.sh/u));
+    assert.ok(stepAt(build, /npm run package/u) > scan);
+  });
+
+  it('report every finding, redacted, with no gitleaks rule turned off', () => {
+    for (const { name, text } of workflows) {
+      for (const [command] of text.matchAll(/gitleaks (?:git|dir)\b.*$/gmu)) {
+        assert.match(command, /--config \.gitleaks\.toml/u, name);
+        assert.match(command, /--redact\b/u, name);
+        assert.match(command, /--exit-code 1\b/u, name);
+        assert.doesNotMatch(command, /--baseline|--ignore-gitleaks-allow|--max-target/u, name);
+      }
+    }
+
+    const config = readFileSync(path.join(ROOT, '.gitleaks.toml'), 'utf8');
+
+    assert.match(config, /^useDefault = true$/mu);
+    // gitleaks ignores `condition` on an entry that names no rule and allows its whole path, so an
+    // entry scoped to paths must name the rules it applies to.
+    for (const entry of config.split(/^\[\[allowlists\]\]$/mu).slice(1)) {
+      if (/^paths\s*=/mu.test(entry)) {
+        assert.match(entry, /^targetRules\s*=\s*\[\s*"[\w-]+"/mu, entry);
+      }
+    }
+    assert.doesNotMatch(config, /disabledRules|^\s*\[\[rules\]\]/mu);
+    // Findings are allowed only by the committed config, not by a file of fingerprints.
+    assert.ok(!existsSync(path.join(ROOT, '.gitleaksignore')));
+  });
+
+  it('publish what the build decided, decided before anything is built', () => {
+    const build = job('publish.yml', 'build');
+    const plan = stepAt(build, /scripts\/release-plan\.mjs/u);
+
+    assert.ok(plan >= 0);
+    assert.ok(stepAt(build, /npm ci\b/u) > plan);
+    assert.match(build, /RELEASE_PRERELEASE:[\s\S]*github\.event\.release\.prerelease/u);
+    // A test run may have nothing new; a run that publishes may not. The flag is the publish job's
+    // own condition.
+    assert.match(
+      build,
+      /PUBLISH: \$\{\{ github\.event_name == 'release' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.publish\) \}\}/u,
+    );
+    assert.match(
+      job('publish.yml', 'publish'),
+      /if: github\.event_name == 'release' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.publish\)/u,
+    );
+    assert.match(build, /publish: \$\{\{ steps\.plan\.outputs\.publish \}\}/u);
+  });
+
+  it('package each extension on its own version\u2019s channel, which `vsce publish --pre-release` needs', () => {
+    const packager = readFileSync(path.join(ROOT, 'scripts', 'package.mjs'), 'utf8');
+
+    // vsce 4.1.0 refuses `--pre-release` with `--packagePath` for a file packaged without it.
+    assert.match(packager, /^\s+preRelease: isPreRelease\(manifest\.name, manifest\.version\),$/mu);
+  });
+
+  it('publish exactly the files and channels of the plan, and decide nothing in the token job', () => {
+    const publish = job('publish.yml', 'publish');
+
+    // A release marked as a pre-release is published, as one, rather than skipped.
+    assert.doesNotMatch(publish, /release\.prerelease/u);
+    assert.match(publish, /PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}/u);
+    // Nothing that could choose files or channels: no script but the check, which reads the plan
+    // and the files and decides nothing; no glob of `dist/`; no Marketplace.
+    assert.deepEqual(
+      [...publish.matchAll(/\bnode .*$|scripts\/.*$/gmu)].map(([line]) => line),
+      ['node scripts/check-vsix.mjs'],
+    );
+    assert.doesNotMatch(publish, /dist\/\*|dist\/top-marks|vsce show|marketplace\.visualstudio/u);
+    // Every file is checked against the commit and the plan before the first is published.
+    assert.ok(
+      stepAt(publish, /node scripts\/check-vsix\.mjs/u) > stepAt(publish, /download-artifact/u),
+    );
+    assert.ok(stepAt(publish, /vsce publish/u) > stepAt(publish, /node scripts\/check-vsix\.mjs/u));
+    assert.match(
+      publish,
+      /run: node scripts\/check-vsix\.mjs\n {8}env:\n {10}PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}/u,
+    );
+
+    // One `vsce publish`, of one planned file at a time, with the plan's channel, by Trusted
+    // Publishing: vsce asks for a new OIDC token for each, as each can be exchanged once.
+    const publishes = [...publish.matchAll(/vsce publish\b.*$/gmu)];
+
+    assert.equal(publishes.length, 1);
+    assert.match(
+      publishes[0]?.[0] ?? '',
+      /^vsce publish --oidc "\$\{channel\[@\]\}" --packagePath "dist\/\$file"$/u,
+    );
+
+    for (const { name, text } of workflows) {
+      for (const [command] of text.matchAll(/vsce publish\b.*$/gmu)) {
+        assert.match(command, /^vsce publish --oidc\b/u, name);
+      }
+    }
+    assert.match(publish, /read -ra entries <<< "\$PLAN"/u);
+    assert.match(publish, /pre-release:\*\) channel=\(--pre-release\) ;;/u);
+    assert.match(publish, /release:\*\) channel=\(\) ;;/u);
+    assert.match(publish, /\*\) .*exit 1/u);
+    // An empty plan, or a file that is not a VSIX the build makes, stops the job.
+    assert.match(publish, /-eq 0 \][\s\S]*exit 1/u);
+    assert.match(publish, /\[\[ "\$file" =~ \$VSIX_FILE \]\]/u);
+
+    // The release lists what was published, not everything that was built, and checks each entry
+    // itself rather than relying on the publish job having run first.
+    const attach = job('publish.yml', 'attach');
+
+    assert.match(attach, /PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}/u);
+    assert.match(attach, /files: release\/\*\.vsix/u);
+    assert.ok(stepAt(attach, /=~ \$VSIX_FILE/u) < stepAt(attach, /mv "dist\//u));
+    assert.ok(stepAt(attach, /=~ \$VSIX_FILE/u) > 0);
+  });
+
+  it('publish nothing when any entry of the plan is bad, not the entries before it', function () {
+    if (process.platform === 'win32') {
+      // The step runs on Linux; Windows has no bash to run it with here.
+      this.skip();
+    }
+
+    const text = workflowText('publish.yml');
+    const pattern = /^ {2}VSIX_FILE: '([^']+)'$/mu.exec(text)?.[1];
+    assert.ok(pattern);
+    const script = runOf(job('publish.yml', 'publish'), 'Publish to Visual Studio Marketplace');
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'publish-step-'));
+
+    try {
+      // A stand-in `npx` that writes down each command it is given and publishes nothing.
+      const log = path.join(folder, 'published.txt');
+      writeFileSync(path.join(folder, 'npx'), `#!/bin/sh\necho "$*" >> '${log}'\n`, {
+        mode: 0o755,
+      });
+
+      const run = (plan: string) => {
+        rmSync(log, { force: true });
+        const result = spawnSync('bash', ['-e', '-c', script], {
+          env: {
+            ...process.env,
+            PATH: `${folder}${path.delimiter}${process.env.PATH ?? ''}`,
+            PLAN: plan,
+            VSIX_FILE: pattern,
+          },
+          encoding: 'utf8',
+        });
+
+        return {
+          status: result.status,
+          published: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [],
+        };
+      };
+
+      const container = 'top-marks-package-managers-0.1.0.vsix';
+      const nuget = 'top-marks-nuget-package-manager-0.2.0.vsix';
+
+      assert.deepEqual(run(`pre-release:${container} release:${nuget}`), {
+        status: 0,
+        published: [
+          `--no-install vsce publish --oidc --pre-release --packagePath dist/${container}`,
+          `--no-install vsce publish --oidc --packagePath dist/${nuget}`,
+        ],
+      });
+
+      for (const bad of [
+        'release:../secret.vsix',
+        'release:top-marks-nuget-package-manager-0.02.0.vsix',
+        'beta:top-marks-nuget-package-manager-0.2.0.vsix',
+        `release:${nuget};id`,
+      ]) {
+        assert.deepEqual(run(`pre-release:${container} ${bad}`), { status: 1, published: [] }, bad);
+      }
+      assert.deepEqual(run(''), { status: 1, published: [] });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});

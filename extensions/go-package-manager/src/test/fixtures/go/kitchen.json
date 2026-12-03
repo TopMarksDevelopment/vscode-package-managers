@@ -1,0 +1,104 @@
+{
+  "Module": {
+    "Path": "example.test/kitchen/v2",
+    "Deprecated": "use example.test/new instead."
+  },
+  "Go": "1.22.0",
+  "Toolchain": "go1.24.1",
+  "Require": [
+    {
+      "Path": "example.test/one",
+      "Version": "v1.0.0"
+    },
+    {
+      "Path": "example.test/two",
+      "Version": "v1.3.4-rc.1",
+      "Indirect": true
+    },
+    {
+      "Path": "example.test/three",
+      "Version": "v0.0.0-20240102030405-abcdef123456"
+    },
+    {
+      "Path": "example.test/quoted",
+      "Version": "v1.2.3+incompatible"
+    },
+    {
+      "Path": "example.test/Upper",
+      "Version": "v1.0.0",
+      "Indirect": true
+    },
+    {
+      "Path": "example.test/four",
+      "Version": "v1.0.0",
+      "Indirect": true
+    }
+  ],
+  "Exclude": [
+    {
+      "Path": "example.test/bad",
+      "Version": "v1.0.0"
+    },
+    {
+      "Path": "example.test/bad",
+      "Version": "v1.1.0"
+    }
+  ],
+  "Replace": [
+    {
+      "Old": {
+        "Path": "example.test/one"
+      },
+      "New": {
+        "Path": "../one"
+      }
+    },
+    {
+      "Old": {
+        "Path": "example.test/two",
+        "Version": "v1.3.4-rc.1"
+      },
+      "New": {
+        "Path": "example.test/other",
+        "Version": "v1.0.0"
+      }
+    },
+    {
+      "Old": {
+        "Path": "example.test/three"
+      },
+      "New": {
+        "Path": "./three"
+      }
+    }
+  ],
+  "Retract": [
+    {
+      "Low": "v1.0.0",
+      "High": "v1.0.0",
+      "Rationale": "oops"
+    },
+    {
+      "Low": "v1.1.0",
+      "High": "v1.2.0"
+    },
+    {
+      "Low": "v1.3.0",
+      "High": "v1.3.0",
+      "Rationale": "a"
+    },
+    {
+      "Low": "v1.4.0",
+      "High": "v1.5.0",
+      "Rationale": "b"
+    }
+  ],
+  "Tool": [
+    {
+      "Path": "example.test/one/cmd/x"
+    },
+    {
+      "Path": "example.test/two/cmd/y"
+    }
+  ]
+}

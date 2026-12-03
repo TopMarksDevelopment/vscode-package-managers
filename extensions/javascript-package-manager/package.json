@@ -1,0 +1,211 @@
+{
+  "name": "top-marks-javascript-package-manager",
+  "displayName": "Top Marks JavaScript Package Manager",
+  "description": "Manage JavaScript dependencies across npm, pnpm and Yarn workspaces.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/javascript-package-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/javascript-package-manager"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#126b5d",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "extensionDependencies": [
+    "TopMarksDevelopment.top-marks-package-managers"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dependencies are listed from package.json, lockfiles and node_modules, and packages are looked up on the public npm registry and the registries your own ~/.npmrc names, with no credential: your .npmrc tokens are not sent until the workspace is trusted, so a package of a registry that needs one shows that it needs trust to be looked up. The workspace's own .npmrc is ignored until then. Installing, updating and removing packages runs the project's package manager, which requires workspace trust."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Package changes run the project's package manager and require a filesystem-backed workspace."
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+    "package.json",
+    "package manager",
+    "dependencies",
+    "javascript",
+    "typescript"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/package.json"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "topMarksJavaScriptPackageManager.addSource",
+        "title": "Add Registry",
+        "category": "Top Marks JavaScript Package Manager",
+        "icon": "$(add)"
+      },
+      {
+        "command": "topMarksJavaScriptPackageManager.focus",
+        "title": "Focus Package Manager",
+        "category": "Top Marks JavaScript Package Manager",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "topMarksJavaScriptPackageManager.showFilters",
+        "title": "Show Filters",
+        "category": "Top Marks JavaScript Package Manager",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "topMarksJavaScriptPackageManager.hideFilters",
+        "title": "Hide Filters",
+        "category": "Top Marks JavaScript Package Manager",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "topMarksJavaScriptPackageManager.refresh",
+        "title": "Refresh Packages",
+        "category": "Top Marks JavaScript Package Manager",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "topMarksJavaScriptPackageManager.openSettings",
+        "title": "Open Settings",
+        "category": "Top Marks JavaScript Package Manager",
+        "icon": "$(settings-gear)"
+      }
+    ],
+    "configuration": {
+      "title": "Top Marks JavaScript Package Manager",
+      "properties": {
+        "topMarksJavaScriptPackageManager.defaultPackageManager": {
+          "type": "string",
+          "enum": [
+            "npm",
+            "pnpm",
+            "yarn",
+            "bun"
+          ],
+          "default": "npm",
+          "markdownDescription": "The package manager used for a project that has neither a `packageManager` field nor a lockfile that identifies one."
+        },
+        "topMarksJavaScriptPackageManager.npmPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The npm program used to change dependencies: an absolute path, or the name of a command on the `PATH`, outside the workspace. Leave empty to use `npm`. Naming the real program, not a Corepack or version-manager shim, means no file in the project chooses what starts. Only your own settings apply, so a workspace cannot choose which program runs."
+        },
+        "topMarksJavaScriptPackageManager.pnpmPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The pnpm program used to change dependencies: an absolute path, or the name of a command on the `PATH`, outside the workspace. Leave empty to use `pnpm`. Naming the real program, not a Corepack or version-manager shim, means no file in the project chooses what starts. Only your own settings apply, so a workspace cannot choose which program runs."
+        },
+        "topMarksJavaScriptPackageManager.yarnPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The Yarn program used to change dependencies: an absolute path, or the name of a command on the `PATH`, outside the workspace. Leave empty to use `yarn`. This is the Yarn program, not the `yarnPath` of a project's `.yarnrc.yml`, which Yarn still follows. Naming the real program, not a Corepack or version-manager shim, means no file in the project chooses what starts. Only your own settings apply, so a workspace cannot choose which program runs."
+        },
+        "topMarksJavaScriptPackageManager.bunPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The Bun program used to change dependencies: an absolute path, or the name of a command on the `PATH`, outside the workspace. Leave empty to use `bun`. Naming the real program, not a Corepack or version-manager shim, means no file in the project chooses what starts. Only your own settings apply, so a workspace cannot choose which program runs."
+        }
+      }
+    },
+    "views": {
+      "topMarksPackageManagers": [
+        {
+          "type": "webview",
+          "id": "topMarksJavaScriptPackageManager.packages",
+          "name": "JavaScript Package Manager",
+          "contextualTitle": "JavaScript Package Manager",
+          "icon": "view-icon.svg",
+          "when": "workspaceFolderCount > 0",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "topMarksJavaScriptPackageManager.addSource",
+          "when": "view == topMarksJavaScriptPackageManager.packages && isWorkspaceTrusted",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksJavaScriptPackageManager.showFilters",
+          "when": "view == topMarksJavaScriptPackageManager.packages && topMarksJavaScriptPackageManager.filtersAvailable && !topMarksJavaScriptPackageManager.filtersShown",
+          "group": "navigation@1"
+        },
+        {
+          "command": "topMarksJavaScriptPackageManager.hideFilters",
+          "when": "view == topMarksJavaScriptPackageManager.packages && topMarksJavaScriptPackageManager.filtersAvailable && topMarksJavaScriptPackageManager.filtersShown",
+          "group": "navigation@1"
+        },
+        {
+          "command": "topMarksJavaScriptPackageManager.refresh",
+          "when": "view == topMarksJavaScriptPackageManager.packages",
+          "group": "navigation@2"
+        },
+        {
+          "command": "topMarksJavaScriptPackageManager.openSettings",
+          "when": "view == topMarksJavaScriptPackageManager.packages",
+          "group": "navigation@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "topMarksJavaScriptPackageManager.showFilters",
+          "when": "topMarksJavaScriptPackageManager.filtersAvailable && !topMarksJavaScriptPackageManager.filtersShown"
+        },
+        {
+          "command": "topMarksJavaScriptPackageManager.hideFilters",
+          "when": "topMarksJavaScriptPackageManager.filtersAvailable && topMarksJavaScriptPackageManager.filtersShown"
+        }
+      ]
+    }
+  },
+  "files": [
+    "CHANGELOG.md",
+    "icon.png",
+    "LICENSE",
+    "media/codicons/**",
+    "media/main.css",
+    "media/main.js",
+    "out/extension.js",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

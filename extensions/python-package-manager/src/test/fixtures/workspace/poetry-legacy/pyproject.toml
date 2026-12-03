@@ -1,0 +1,27 @@
+[tool.poetry]
+name = "poetry-legacy"
+version = "0.1.0"
+description = ""
+authors = []
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.9"
+alpha = "^1.0"
+beta-pkg = { version = "0.1.0", optional = true }
+delta = { version = "~1.0", source = "scratch" }
+local-lib = { path = "../plain" }
+
+[tool.poetry.group.dev.dependencies]
+forked = [
+    { version = "^1.0", python = "<3.11" },
+    { version = "^2.0", python = ">=3.11" },
+]
+
+[tool.poetry.extras]
+fast = ["beta-pkg"]
+
+[[tool.poetry.source]]
+name = "scratch"
+url = "http://127.0.0.1:18700/simple/"
+priority = "primary"

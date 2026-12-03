@@ -1,0 +1,15 @@
+{
+  "name": "acme/app",
+  "description": "Fixture application",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "ext-json": "*",
+    "psr/log": "^3.0",
+    "monolog/monolog": "^3.5"
+  },
+  "require-dev": {
+    "psr/container": "^2.0"
+  },
+  "minimum-stability": "stable"
+}

@@ -1,0 +1,10 @@
+name: sandbox_tool
+description: The other member, whose lock entries are the root's, shared with sandbox_core.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  dio: ^5.4.3

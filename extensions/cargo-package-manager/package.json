@@ -1,0 +1,157 @@
+{
+  "name": "top-marks-cargo-package-manager",
+  "displayName": "Top Marks Cargo Package Manager",
+  "description": "Browse the Cargo dependencies of every Cargo.toml in a workspace, with the versions Cargo.lock records, workspaces and their members, and crates.io search and crate details.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/cargo-package-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/cargo-package-manager"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#126b5d",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "extensionDependencies": [
+    "TopMarksDevelopment.top-marks-package-managers"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dependencies are listed from Cargo.toml and Cargo.lock, and crates are looked up on crates.io and in the registries your own Cargo configuration ($CARGO_HOME) declares, with no token: a registry that needs one shows its crates as waiting for trust, never as missing. The registries and sources a .cargo/config.toml in or above the workspace declares are ignored, and nothing is sent to the advisory database (OSV), until the workspace is trusted. Until then the extension runs nothing, not even Cargo for a version, and changes nothing."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Cargo.toml, Cargo.lock and Cargo's configuration are read from the file system."
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "cargo",
+    "crates.io",
+    "rust",
+    "Cargo.toml",
+    "package manager",
+    "dependencies"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/Cargo.toml"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Top Marks Cargo Package Manager",
+      "properties": {
+        "topMarksCargoPackageManager.cargoPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The Cargo program used to change dependencies: an absolute path, or the name of a command on the `PATH`. Leave empty to use `cargo`. Cargo 1.66 or newer is required. Only your own settings apply, so a workspace cannot choose which program runs."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "topMarksCargoPackageManager.focus",
+        "title": "Focus Package Manager",
+        "category": "Top Marks Cargo Package Manager",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "topMarksCargoPackageManager.showFilters",
+        "title": "Show Filters",
+        "category": "Top Marks Cargo Package Manager",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "topMarksCargoPackageManager.hideFilters",
+        "title": "Hide Filters",
+        "category": "Top Marks Cargo Package Manager",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "topMarksCargoPackageManager.refresh",
+        "title": "Refresh Packages",
+        "category": "Top Marks Cargo Package Manager",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "topMarksPackageManagers": [
+        {
+          "type": "webview",
+          "id": "topMarksCargoPackageManager.packages",
+          "name": "Cargo Package Manager",
+          "contextualTitle": "Cargo Package Manager",
+          "icon": "view-icon.svg",
+          "when": "workspaceFolderCount > 0",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "topMarksCargoPackageManager.showFilters",
+          "when": "view == topMarksCargoPackageManager.packages && topMarksCargoPackageManager.filtersAvailable && !topMarksCargoPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksCargoPackageManager.hideFilters",
+          "when": "view == topMarksCargoPackageManager.packages && topMarksCargoPackageManager.filtersAvailable && topMarksCargoPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksCargoPackageManager.refresh",
+          "when": "view == topMarksCargoPackageManager.packages",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "topMarksCargoPackageManager.showFilters",
+          "when": "topMarksCargoPackageManager.filtersAvailable && !topMarksCargoPackageManager.filtersShown"
+        },
+        {
+          "command": "topMarksCargoPackageManager.hideFilters",
+          "when": "topMarksCargoPackageManager.filtersAvailable && topMarksCargoPackageManager.filtersShown"
+        }
+      ]
+    }
+  },
+  "files": [
+    "CHANGELOG.md",
+    "icon.png",
+    "LICENSE",
+    "media/codicons/**",
+    "media/main.css",
+    "media/main.js",
+    "out/extension.js",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

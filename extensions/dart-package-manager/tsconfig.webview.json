@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "sourceMap": true,
+    "types": []
+  },
+  "include": [
+    "src/webview/**/*.ts",
+    "src/shared/**/*.ts",
+    "../../src/family/webview/**/*.ts",
+    "../../src/family/severity.ts",
+    "../../src/family/text.ts"
+  ]
+}

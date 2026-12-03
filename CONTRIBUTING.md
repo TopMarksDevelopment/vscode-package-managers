@@ -1,0 +1,180 @@
+# Contributing
+
+Thanks for helping improve Top Marks Package Managers. Keep changes small, independently testable
+and consistent with [AGENTS.md](AGENTS.md) and the standards under
+[docs/standards](docs/standards/). AGENTS.md also says where each extension lives.
+
+## Prerequisites
+
+- Node.js 24 LTS (the version in `.nvmrc`)
+- npm
+- VS Code 1.116 or later
+- A supported .NET SDK, 8.0.200 or later, to run or test the NuGet manager
+- Git
+
+## Set up
+
+```powershell
+git clone https://github.com/TopMarksDevelopment/vscode-package-managers.git
+Set-Location vscode-package-managers
+npm ci
+npm run compile
+```
+
+Press `F5` and choose a launch profile to open an Extension Development Host with a debugger
+attached:
+
+| Profile                    | Loads                                           |
+| -------------------------- | ----------------------------------------------- |
+| Run NuGet Manager          | The shared container and the NuGet manager      |
+| Run JavaScript Manager     | The shared container and the JavaScript manager |
+| Run Composer Manager       | The shared container and the Composer manager   |
+| Run Cargo Manager          | The shared container and the Cargo manager      |
+| Run Go Manager             | The shared container and the Go manager         |
+| Run Python Manager         | The shared container and the Python manager     |
+| Run Maven Manager          | The shared container and the Maven manager      |
+| Run Dart Manager           | The shared container and the Dart manager       |
+| Run Package Manager Family | The container and every manager                 |
+
+Each profile starts the Rollup watcher, so edits rebuild while the host is running (reload the host
+window to pick them up). Breakpoints in the TypeScript sources bind through the source maps, in
+extension-host code and, because the profiles set `debugWebviews`, in webview code too. The host
+opens with your normal VS Code profile, and a manager loaded from source takes precedence over an
+installed copy of the same extension. Every profile opens `sandbox/`, disposable sample projects for
+each package manager that [sandbox/README.md](sandbox/README.md) describes and says how to reset;
+never test writes against a production feed configuration.
+
+If no window appears, restart VS Code first. A VS Code update that is downloaded but not yet applied
+holds a lock that makes every new VS Code window wait about 30 seconds and then quit.
+
+## Validate changes
+
+```powershell
+npm run check
+npm test
+npm run package
+```
+
+`npm run check` verifies formatting, TypeScript, ESLint, Markdown and unit tests. `npm test` runs
+the VS Code integration suite for every extension. `npm run package` repeats the checks and writes
+one VSIX per extension to `dist/`.
+
+## Icons
+
+Every extension shares one icon and differs only by the mark on the package's left face.
+`npm run generate:icons` rewrites each extension's `icon.png` and `view-icon.svg` from
+`scripts/generate-icons.mjs`; edit the script, not the generated files. A new manager adds one entry
+there.
+
+## Tests
+
+- Put pure parser and state tests beside the existing `*.unit.test.ts` files in the extension they
+  cover.
+- Use immutable project samples under `extensions/nuget-package-manager/src/test/fixtures/` and copy
+  them before write tests.
+- Reserve Extension Host tests for activation, commands and VS Code API integration.
+- Add a regression test for every bug fix.
+
+## Workflows and dependencies
+
+- Dependencies are installed with `npm ci --ignore-scripts` in every workflow, so no package runs
+  code at install time. Run it the same way locally if you want the same guarantee. A tool that
+  turns out to need an install script gets a step of its own, named, in the workflow that needs it.
+- A workflow uses an action by its commit, with the version in a comment
+  (`uses: owner/action@<40 hex digits> # v1.2.3`); a tag can be moved. Dependabot updates the commit
+  and the comment together. `src/family/test/workflows.unit.test.ts` checks this, the permissions
+  and which job may ask for an OIDC token.
+- Secrets are scanned with gitleaks on every push to `main` and every pull request (a branch pushed
+  without one is scanned when it reaches `main`), and by `publish.yml` before it packages
+  ([What CI runs](docs/standards/testing.md#what-ci-runs-and-where)). A fake credential a test
+  plants says so in its value (`PLANTED`, `S3CR3T`), which is what `.gitleaks.toml` allows in test
+  folders; a new kind of fake gets the narrowest entry there that works, with its reason, and no
+  rule is turned off. To scan before you push, run
+  `gitleaks git --config .gitleaks.toml --redact --log-opts=origin/main..HEAD`.
+- No Marketplace credential is stored anywhere. One job of `publish.yml`, behind the `marketplace`
+  environment's approval, may ask GitHub for an OIDC token (`id-token: write`), and that job builds,
+  tests and decides nothing: it publishes what the earlier job built and chose
+  ([Releases](#releases)). No job of `publish.yml` restores a cache, as one that CI wrote could
+  otherwise decide what is built or what publishes it.
+
+## Releases
+
+The Marketplace takes only `major.minor.patch`, so a pre-release is told apart by its minor version,
+as VS Code recommends: **an odd minor is a pre-release** (`0.1.x`, `0.3.x`), published with
+`vsce publish --pre-release`, and **an even minor is a release** (`0.2.x`).
+
+Each extension is released on its own. Before it builds anything, `publish.yml` asks the Marketplace
+which versions it already has (`scripts/release-plan.mjs`, an unauthenticated read) and publishes
+only the extensions whose version is new, each on the channel its own version names, the container
+first when it is in the run. The run stops before anything is published when:
+
+- the Marketplace cannot be read;
+- nothing is new: a release that publishes nothing is a mistake (a dispatch with publish off may
+  have nothing new, and still builds and packages everything);
+- a manager on the release channel would go out with no release of the container, in the same run or
+  already on the Marketplace. Each manager depends on the container by its ID alone, so VS Code
+  would otherwise give a released manager a pre-release container, or none;
+- an extension's version is lower than the highest the Marketplace already has of it, on either
+  channel: the Marketplace would refuse it partway through, possibly after the container went out.
+  The message names the extension and both versions;
+- the GitHub release's flag disagrees with what it publishes: mark it as a pre-release exactly when
+  every extension it publishes is a pre-release, and not when any of them is a release.
+
+The publishing job publishes exactly the files, channels and order the build decided, and the GitHub
+release lists only the VSIX files it published. Before it publishes anything, it checks every entry
+of the plan, and opens every VSIX the build made (`scripts/check-vsix.mjs`): the publisher, name and
+version in the file's `package.json` and `extension.vsixmanifest`, and its pre-release flag, must be
+what the commit's own `package.json` says. vsce publishes whatever extension a file names inside,
+for the whole publisher, so a mismatch anywhere stops the run with nothing published. Each VSIX is
+packaged as a pre-release when its version is one, as `vsce publish --pre-release` requires.
+
+### Trusted Publishing
+
+`publish.yml` publishes with Marketplace Trusted Publishing, so no token is stored: global Azure
+DevOps personal access tokens are retired on 1 December 2026. For each file, `vsce publish --oidc`
+(`@vscode/vsce` 4.1.0 or later) asks GitHub for an OIDC token, which can be exchanged only once, and
+exchanges it for a Marketplace credential that lasts 15 minutes. The Marketplace accepts it only
+from the repository, workflow and environment its policy names.
+
+**The owner sets this up once,** on the
+[publisher's management page](https://marketplace.visualstudio.com/manage), for the publisher of the
+extensions (`TopMarksDevelopment`): open **Trusted Publishing**, expand **Create**, fill in the
+policy and select **Create**:
+
+| Field            | Value                                                     |
+| ---------------- | --------------------------------------------------------- |
+| Policy name      | A description, such as `Publish workflow`                 |
+| Repository owner | The GitHub organisation that owns the repository, exactly |
+| Repository       | The repository's name, without the owner                  |
+| Workflow         | `publish.yml`                                             |
+| Environment      | `marketplace`                                             |
+
+- **The policy names the repository.** A policy for a repository that is renamed or moved no longer
+  matches.
+- **For a private repository,** run Publish with publish on within 48 hours of creating the policy:
+  the first successful exchange activates it for good. A public repository has no such limit.
+- The `marketplace` environment keeps its required reviewers: the policy trusts any run of
+  `publish.yml` in that environment, from any branch, so the approval is still the gate. Restrict
+  the environment's deployment branches and tags to `main` and the release tags, and turn off "allow
+  administrators to bypass". A tag can name any commit, so before approving a release run, look at
+  the commit it names. No `VSCE_PAT` secret is needed; delete one if it was made.
+
+**To release one manager,** say a NuGet fix: raise only the NuGet manager's patch version (`0.1.0`
+to `0.1.1` keeps it a pre-release; `0.2.0` to `0.2.1` keeps it a release), and publish a GitHub
+release marked as that channel. The other extensions are already on the Marketplace at their
+versions, so they are left out. Moving a manager to the release channel for the first time needs a
+released container: raise the container to an even minor in the same release if it has none.
+
+**To release everything together,** raise the version of every extension and publish one GitHub
+release. A release that mixes channels (some managers on an even minor, some on an odd one) is not
+marked as a pre-release.
+
+## Pull requests
+
+Create a short-lived branch from current `main`, follow Conventional Commits, and complete the pull
+request template. Before merge, update the branch with current `main` and rerun all required checks.
+Pull requests are squash-merged; the title must therefore be a valid Conventional Commit subject.
+
+Do not include Marketplace tokens, feed passwords, private `NuGet.Config` or `.npmrc` files or
+credentials in issues, tests, logs or commits. See [SECURITY.md](SECURITY.md) for private
+vulnerability reporting.

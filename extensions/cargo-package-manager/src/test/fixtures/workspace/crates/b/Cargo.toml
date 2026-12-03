@@ -1,0 +1,10 @@
+[package]
+name = "b"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+log = "0.3"
+
+[dev-dependencies]
+log = "0.4"

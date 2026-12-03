@@ -1,0 +1,12 @@
+{
+  "name": "contrast-audit-host",
+  "displayName": "Contrast audit host",
+  "description": "Runs inside VS Code to render the real webviews and report their resolved colours. Not shipped.",
+  "version": "0.0.0",
+  "publisher": "top-marks",
+  "private": true,
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "main": "./run.cjs"
+}

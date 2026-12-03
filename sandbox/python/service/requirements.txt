@@ -1,0 +1,5 @@
+# Pinned on purpose: these are old versions, so the checks have something to say.
+requests==2.25.1
+urllib3==1.26.5
+Jinja2==2.11.3
+click>=7.0

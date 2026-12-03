@@ -1,0 +1,15 @@
+[project]
+name = "core"
+version = "0.2.0"
+requires-python = ">=3.9"
+dependencies = [
+    "Beta_Pkg[fast]==0.1.0",
+    "delta>=1.0 ; python_version >= '3.9'",
+]
+
+[project.optional-dependencies]
+speed = ["alpha==1.1.0"]
+
+[dependency-groups]
+dev = ["delta", { include-group = "lint" }]
+lint = ["alpha"]

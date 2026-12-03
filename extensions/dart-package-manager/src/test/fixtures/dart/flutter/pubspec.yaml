@@ -1,0 +1,17 @@
+name: app
+description: A Flutter project resolved by Flutter's own Dart.
+publish_to: none
+environment:
+  sdk: ^3.6.0
+  flutter: '>=3.27.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  alpha:
+    hosted: http://127.0.0.1:8711/pub
+    version: ^1.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

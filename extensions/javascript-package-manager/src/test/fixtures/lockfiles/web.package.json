@@ -1,0 +1,5 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "dependencies": { "ms": "2.0.0", "debug": "^4.3.4" }
+}

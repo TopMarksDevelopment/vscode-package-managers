@@ -1,0 +1,14 @@
+{
+  "name": "sandbox-yarn-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Yarn (classic) project, chosen by its packageManager field.",
+  "packageManager": "yarn@1.22.22",
+  "dependencies": {
+    "dayjs": "^1.11.10",
+    "semver": "^7.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0"
+  }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Fixture.Tools</id>
+    <version>2.0.0-beta.1</version>
+    <authors>Top Marks Development</authors>
+    <description>Local fixture package used by the integration tests.</description>
+    <license type="expression">MIT</license>
+  </metadata>
+</package>

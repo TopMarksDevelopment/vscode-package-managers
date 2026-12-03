@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="FSharp.Core" Version="8.0.400" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.1" />
+  </ItemGroup>
+</Project>

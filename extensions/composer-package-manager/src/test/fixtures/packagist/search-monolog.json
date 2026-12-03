@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "name": "monolog\/monolog",
+      "description": "Sends your logs to files, sockets, inboxes, databases and various web services",
+      "url": "https:\/\/packagist.org\/packages\/monolog\/monolog",
+      "repository": "https:\/\/github.com\/Seldaek\/monolog",
+      "downloads": 1076753860,
+      "favers": 22271
+    },
+    {
+      "name": "symfony\/monolog-bundle",
+      "description": "Symfony MonologBundle",
+      "url": "https:\/\/packagist.org\/packages\/symfony\/monolog-bundle",
+      "repository": "https:\/\/github.com\/symfony\/monolog-bundle",
+      "downloads": 279272430,
+      "favers": 2928
+    },
+    {
+      "name": "symfony\/monolog-bridge",
+      "description": "Provides integration for Monolog with various Symfony components",
+      "url": "https:\/\/packagist.org\/packages\/symfony\/monolog-bridge",
+      "repository": "https:\/\/github.com\/symfony\/monolog-bridge",
+      "downloads": 220935136,
+      "favers": 2586
+    }
+  ],
+  "total": 1145,
+  "next": "https:\/\/packagist.org\/search.json?q=monolog\u0026page=2\u0026per_page=3"
+}

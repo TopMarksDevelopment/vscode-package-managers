@@ -1,0 +1,196 @@
+{
+  "name": "top-marks-nuget-package-manager",
+  "displayName": "Top Marks NuGet Package Manager",
+  "description": "Manage NuGet packages across every .NET project in your VS Code workspace.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/nuget-package-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/nuget-package-manager"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#126b5d",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "extensionDependencies": [
+    "TopMarksDevelopment.top-marks-package-managers"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Project discovery is available, but NuGet source discovery, package search and package or source changes require workspace trust."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Project and NuGet operations require a filesystem-backed workspace and the dotnet CLI in the workspace extension host."
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "nuget",
+    "package manager",
+    "dotnet",
+    "csproj",
+    "fsproj",
+    "vbproj",
+    "dependencies"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/*.{csproj,fsproj,vbproj}"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "topMarksNuGetPackageManager.addSource",
+        "title": "Add NuGet Source",
+        "category": "Top Marks NuGet Package Manager",
+        "icon": "$(add)"
+      },
+      {
+        "command": "topMarksNuGetPackageManager.focus",
+        "title": "Focus Package Manager",
+        "category": "Top Marks NuGet Package Manager",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "topMarksNuGetPackageManager.showFilters",
+        "title": "Show Filters",
+        "category": "Top Marks NuGet Package Manager",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "topMarksNuGetPackageManager.hideFilters",
+        "title": "Hide Filters",
+        "category": "Top Marks NuGet Package Manager",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "topMarksNuGetPackageManager.refresh",
+        "title": "Refresh Packages",
+        "category": "Top Marks NuGet Package Manager",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "topMarksNuGetPackageManager.openSettings",
+        "title": "Open Settings",
+        "category": "Top Marks NuGet Package Manager",
+        "icon": "$(settings-gear)"
+      }
+    ],
+    "configuration": {
+      "title": "Top Marks NuGet Package Manager",
+      "properties": {
+        "topMarksNuGetPackageManager.checkForUpdatesOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check package sources for updates when VS Code opens a trusted workspace containing .NET projects, and show a notification when an update you have not been told about is available."
+        },
+        "topMarksNuGetPackageManager.checkForVulnerabilitiesOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check installed packages for known vulnerabilities when VS Code opens a trusted workspace containing .NET projects, and show a warning when a vulnerability you have not been told about is found. Only vulnerabilities your package sources report are found."
+        },
+        "topMarksNuGetPackageManager.localFeedReminderDays": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "Remind you every this many days to check the dependencies of installed packages that come from local package folders. Local folders report no vulnerability data, so those packages cannot be checked automatically. Set to `0` to turn the reminder off. `30` is recommended."
+        },
+        "topMarksNuGetPackageManager.dotnetPath": {
+          "type": "string",
+          "default": "dotnet",
+          "scope": "machine",
+          "markdownDescription": "The `dotnet` program used to resolve NuGet sources and change them: an absolute path, or the name of a command on the `PATH`. A relative path is refused, because it would be resolved inside the workspace. Only your own settings apply, so a workspace cannot choose which program runs."
+        }
+      }
+    },
+    "views": {
+      "topMarksPackageManagers": [
+        {
+          "type": "webview",
+          "id": "topMarksNuGetPackageManager.packages",
+          "name": "NuGet Package Manager",
+          "when": "workspaceFolderCount > 0",
+          "visibility": "collapsed",
+          "icon": "view-icon.svg",
+          "contextualTitle": "NuGet Package Manager"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "topMarksNuGetPackageManager.addSource",
+          "when": "view == topMarksNuGetPackageManager.packages && isWorkspaceTrusted",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksNuGetPackageManager.showFilters",
+          "when": "view == topMarksNuGetPackageManager.packages && topMarksNuGetPackageManager.filtersAvailable && !topMarksNuGetPackageManager.filtersShown",
+          "group": "navigation@1"
+        },
+        {
+          "command": "topMarksNuGetPackageManager.hideFilters",
+          "when": "view == topMarksNuGetPackageManager.packages && topMarksNuGetPackageManager.filtersAvailable && topMarksNuGetPackageManager.filtersShown",
+          "group": "navigation@1"
+        },
+        {
+          "command": "topMarksNuGetPackageManager.refresh",
+          "when": "view == topMarksNuGetPackageManager.packages",
+          "group": "navigation@2"
+        },
+        {
+          "command": "topMarksNuGetPackageManager.openSettings",
+          "when": "view == topMarksNuGetPackageManager.packages",
+          "group": "navigation@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "topMarksNuGetPackageManager.showFilters",
+          "when": "topMarksNuGetPackageManager.filtersAvailable && !topMarksNuGetPackageManager.filtersShown"
+        },
+        {
+          "command": "topMarksNuGetPackageManager.hideFilters",
+          "when": "topMarksNuGetPackageManager.filtersAvailable && topMarksNuGetPackageManager.filtersShown"
+        }
+      ]
+    }
+  },
+  "files": [
+    "CHANGELOG.md",
+    "icon.png",
+    "LICENSE",
+    "media/codicons/**",
+    "media/main.css",
+    "media/main.js",
+    "out/extension.js",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

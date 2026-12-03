@@ -1,0 +1,6 @@
+-c requirements.txt
+--extra-index-url https://packages.example.test/simple/
+alpha===1.2.0
+-e ./local
+./wheels/thing-1.0-py3-none-any.whl
+forked @ https://packages.example.test/files/forked-2.0.0-py3-none-any.whl

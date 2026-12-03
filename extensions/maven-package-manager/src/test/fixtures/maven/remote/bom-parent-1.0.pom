@@ -1,0 +1,11 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.example.remote</groupId>
+  <artifactId>bom-parent</artifactId>
+  <version>1.0</version>
+  <packaging>pom</packaging>
+  <properties>
+    <alpha.version>2.0.0</alpha.version>
+    <shared.version>9.9.9-from-bom-parent</shared.version>
+  </properties>
+</project>

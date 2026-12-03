@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "sourceMap": true
+  },
+  "include": [
+    "src/extension.ts",
+    "src/extension/**/*.ts",
+    "src/shared/**/*.ts",
+    "../../src/family/extension/**/*.ts",
+    "../../src/family/text.ts"
+  ]
+}

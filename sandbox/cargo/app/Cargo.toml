@@ -1,0 +1,12 @@
+[package]
+name = "sandbox-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = "1"
+log.workspace = true
+helper = { path = "../helper" }
+
+[target.'cfg(windows)'.dependencies]
+logger = { package = "log", version = "0.4" }

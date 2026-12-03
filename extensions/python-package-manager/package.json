@@ -1,0 +1,190 @@
+{
+  "name": "top-marks-python-package-manager",
+  "displayName": "Top Marks Python Package Manager",
+  "description": "Browse, install, update, remove and consolidate the Python dependencies of every pyproject.toml in a workspace through uv or Poetry, with the versions uv.lock and poetry.lock record, newer versions and known vulnerabilities, requirements files, uv workspaces and their members, and each package's details from PyPI.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/python-package-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/python-package-manager"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#126b5d",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "extensionDependencies": [
+    "TopMarksDevelopment.top-marks-package-managers"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dependencies are listed from pyproject.toml, requirements files, uv.lock and poetry.lock, and packages are looked up on PyPI and on the indexes your own pip and uv configuration name. The indexes a workspace file names are ignored, and a project that names indexes of its own is not looked up at all, because the names it keeps elsewhere must not be sent to PyPI. Nothing is sent to the advisory database until the workspace is trusted. Until then the extension runs nothing, not even uv or Poetry for a version, changes nothing and sends no credential."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "pyproject.toml, requirements files and locks are read from the file system."
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "python",
+    "pip",
+    "uv",
+    "poetry",
+    "pyproject.toml",
+    "requirements.txt",
+    "pypi",
+    "package manager",
+    "dependencies"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/pyproject.toml",
+    "workspaceContains:**/requirements*.txt",
+    "workspaceContains:**/*requirements.txt"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Top Marks Python Package Manager",
+      "properties": {
+        "topMarksPythonPackageManager.poetryPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The Poetry program used to change a project that uses Poetry: an absolute path, or the name of a command on the `PATH`. Leave empty to use `poetry`. Poetry 2.0 or newer is required. Every run has `--lock` or is `poetry lock`, and `--no-plugins`, with `POETRY_VIRTUALENVS_CREATE=false` and, unless `#topMarksPythonPackageManager.useKeyring#` is on, `POETRY_KEYRING_ENABLED=false`, so Poetry creates no virtual environment, installs nothing, asks no keyring and loads no plugin, yours included. Only your own settings apply, so a workspace cannot choose which program runs."
+        },
+        "topMarksPythonPackageManager.trustedIndexHosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "uniqueItems": true,
+          "scope": "application",
+          "markdownDescription": "The hosts a credential of yours may be sent to when a project's own file declares the index (`[[tool.uv.index]]`, `[[tool.poetry.source]]`, `--index-url` in a requirements file, a lock). Empty by default: such an index is then asked without a credential. For a host listed here, lookups send it what your environment holds for the index's name (`UV_INDEX_<NAME>_USERNAME` and `_PASSWORD`, `POETRY_HTTP_BASIC_<NAME>_USERNAME` and `_PASSWORD`), what Poetry's own `auth.toml` holds for it, or, with `#topMarksPythonPackageManager.useNetrc#` on, your `.netrc` entry for the host: in a trusted workspace, over https or to this machine, and never after a redirect. Each entry is a host name, or a host name and a port (`packages.example.com`, `packages.example.com:8443`), matched exactly: no address, no path and no wildcard. An index your own pip or uv configuration declares needs no entry. The list also governs what Poetry sends during a change: for each name a project's own files give an address on a host not listed here (a `[[tool.poetry.source]]`, or a `[repositories.<name>]` in its `poetry.toml`), Poetry is run without the password you keep for that name (in its `auth.toml`, its keyring or `POETRY_HTTP_BASIC_<NAME>_PASSWORD`), so a private Poetry source of yours fails from this view until its host is listed. uv likewise is run without `UV_INDEX_<NAME>_USERNAME` and `_PASSWORD` for each index name a project's `[[tool.uv.index]]` or `uv.toml` places on a host not listed here. Only your own user settings are read: a workspace, a folder or a remote machine's settings cannot set or add to this list."
+        },
+        "topMarksPythonPackageManager.useKeyring": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Leave your own keyring choice in force when uv or Poetry is run for a change. Off by default: uv is then run with `--keyring-provider disabled` and Poetry with `POETRY_KEYRING_ENABLED=false`, so a private index whose credential is only in a keyring fails from this view. On, uv is given the provider your own configuration names (`UV_KEYRING_PROVIDER`, else `keyring-provider` in your own `uv.toml`, else disabled) and Poetry your own choice (`POETRY_KEYRING_ENABLED`, else `keyring.enabled` in Poetry's own `config.toml`, else enabled), so either may start a keyring and send what it returns to the index the project names. A keyring setting written in a project's own files (`pyproject.toml`, a workspace `uv.toml`, `poetry.toml`) is still not used. Poetry's keyring stays off for a project that names a source (in its `pyproject.toml`, or as a repository in its `poetry.toml`) whose host is not in `#topMarksPythonPackageManager.trustedIndexHosts#`, because Poetry looks a password up by a source's name and would send it to the address the project gives that name. The extension itself never asks a keyring: lookups are not affected. Only your own user settings are read: a workspace, a folder or a remote machine's settings cannot switch this on."
+        },
+        "topMarksPythonPackageManager.useNetrc": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Read your own `.netrc` (`NETRC`, else `.netrc` or `_netrc` in your home folder) for lookups, as pip, uv and Poetry do. Off by default. On, the login and password of the entry whose `machine` is an index's host are sent to that index when your own pip or uv configuration declares it, or when a project's file declares it and its host is in `#topMarksPythonPackageManager.trustedIndexHosts#`: in a trusted workspace, over https or to this machine, and never after a redirect. A `default` entry is not used. Only your own user settings are read: a workspace, a folder or a remote machine's settings cannot switch this on."
+        },
+        "topMarksPythonPackageManager.uvPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The uv program used to change a project that uses uv: an absolute path, or the name of a command on the `PATH`. Leave empty to use `uv`. uv 0.5 or newer is required. Every run has `--no-build`, `--no-python-downloads` and, unless `#topMarksPythonPackageManager.useKeyring#` is on, `--keyring-provider disabled`, and `--no-sync` where uv would otherwise create an environment, so uv creates no virtual environment, installs nothing, builds no package and downloads no Python. Only your own settings apply, so a workspace cannot choose which program runs."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "topMarksPythonPackageManager.focus",
+        "title": "Focus Package Manager",
+        "category": "Top Marks Python Package Manager",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "topMarksPythonPackageManager.showFilters",
+        "title": "Show Filters",
+        "category": "Top Marks Python Package Manager",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "topMarksPythonPackageManager.hideFilters",
+        "title": "Hide Filters",
+        "category": "Top Marks Python Package Manager",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "topMarksPythonPackageManager.refresh",
+        "title": "Refresh Packages",
+        "category": "Top Marks Python Package Manager",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "topMarksPackageManagers": [
+        {
+          "type": "webview",
+          "id": "topMarksPythonPackageManager.packages",
+          "name": "Python Package Manager",
+          "contextualTitle": "Python Package Manager",
+          "icon": "view-icon.svg",
+          "when": "workspaceFolderCount > 0",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "topMarksPythonPackageManager.showFilters",
+          "when": "view == topMarksPythonPackageManager.packages && topMarksPythonPackageManager.filtersAvailable && !topMarksPythonPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksPythonPackageManager.hideFilters",
+          "when": "view == topMarksPythonPackageManager.packages && topMarksPythonPackageManager.filtersAvailable && topMarksPythonPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksPythonPackageManager.refresh",
+          "when": "view == topMarksPythonPackageManager.packages",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "topMarksPythonPackageManager.showFilters",
+          "when": "topMarksPythonPackageManager.filtersAvailable && !topMarksPythonPackageManager.filtersShown"
+        },
+        {
+          "command": "topMarksPythonPackageManager.hideFilters",
+          "when": "topMarksPythonPackageManager.filtersAvailable && topMarksPythonPackageManager.filtersShown"
+        }
+      ]
+    }
+  },
+  "files": [
+    "CHANGELOG.md",
+    "icon.png",
+    "LICENSE",
+    "media/codicons/**",
+    "media/main.css",
+    "media/main.js",
+    "out/extension.js",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

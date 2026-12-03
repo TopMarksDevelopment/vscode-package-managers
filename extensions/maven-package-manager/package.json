@@ -1,0 +1,148 @@
+{
+  "name": "top-marks-maven-package-manager",
+  "displayName": "Top Marks Maven Package Manager",
+  "description": "See the Maven dependencies of every pom.xml in a workspace, and where each version was set: in the dependency, a property, a parent POM's dependencyManagement or an imported BOM, with parent POMs and BOMs read from Maven Central as data, updates and known vulnerabilities for the direct and managed dependencies, and Install, Update, Consolidate and Remove that edit the pom.xml where each version is set. Maven is never run.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/maven-package-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/maven-package-manager"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#126b5d",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "extensionDependencies": [
+    "TopMarksDevelopment.top-marks-package-managers"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dependencies are listed from every pom.xml, and the parent POMs and BOMs they name, and the versions of each artifact, are fetched as data from the mirror and repositories your own Maven settings name, and from Maven Central unless they replace it, as in a trusted workspace; a credential your settings give one of them is withheld until the workspace is trusted. Text typed into Browse is sent to search.maven.org while Maven Central itself is asked. Nothing is sent to the advisory database until it is trusted. The repositories a POM declares are never asked, and the only file under .mvn that is read is maven.config, for its -D lines, as data. The extension runs nothing, not even Maven; no pom.xml is changed until the workspace is trusted."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "pom.xml files are read from the file system."
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "maven",
+    "java",
+    "pom.xml",
+    "bom",
+    "dependencyManagement",
+    "maven central",
+    "package manager",
+    "dependencies"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/pom.xml"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "topMarksMavenPackageManager.focus",
+        "title": "Focus Package Manager",
+        "category": "Top Marks Maven Package Manager",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "topMarksMavenPackageManager.showFilters",
+        "title": "Show Filters",
+        "category": "Top Marks Maven Package Manager",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "topMarksMavenPackageManager.hideFilters",
+        "title": "Hide Filters",
+        "category": "Top Marks Maven Package Manager",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "topMarksMavenPackageManager.refresh",
+        "title": "Refresh Packages",
+        "category": "Top Marks Maven Package Manager",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "topMarksPackageManagers": [
+        {
+          "type": "webview",
+          "id": "topMarksMavenPackageManager.packages",
+          "name": "Maven Package Manager",
+          "contextualTitle": "Maven Package Manager",
+          "icon": "view-icon.svg",
+          "when": "workspaceFolderCount > 0",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "topMarksMavenPackageManager.showFilters",
+          "when": "view == topMarksMavenPackageManager.packages && topMarksMavenPackageManager.filtersAvailable && !topMarksMavenPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksMavenPackageManager.hideFilters",
+          "when": "view == topMarksMavenPackageManager.packages && topMarksMavenPackageManager.filtersAvailable && topMarksMavenPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksMavenPackageManager.refresh",
+          "when": "view == topMarksMavenPackageManager.packages",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "topMarksMavenPackageManager.showFilters",
+          "when": "topMarksMavenPackageManager.filtersAvailable && !topMarksMavenPackageManager.filtersShown"
+        },
+        {
+          "command": "topMarksMavenPackageManager.hideFilters",
+          "when": "topMarksMavenPackageManager.filtersAvailable && topMarksMavenPackageManager.filtersShown"
+        }
+      ]
+    }
+  },
+  "files": [
+    "CHANGELOG.md",
+    "icon.png",
+    "LICENSE",
+    "media/codicons/**",
+    "media/main.css",
+    "media/main.js",
+    "out/extension.js",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

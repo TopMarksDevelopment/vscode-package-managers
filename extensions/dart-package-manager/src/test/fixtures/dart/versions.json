@@ -1,0 +1,785 @@
+{
+  "pubSemver": "2.2.1",
+  "dart": "3.14.1 (stable) (Tue Nov 17 00:01:24 2026 -0800) on \"linux_x64\"",
+  "versions": [
+    {
+      "text": "1.0.0",
+      "canonical": "1.0.0",
+      "prerelease": false
+    },
+    {
+      "text": "0.0.1",
+      "canonical": "0.0.1",
+      "prerelease": false
+    },
+    {
+      "text": "0.1.0",
+      "canonical": "0.1.0",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3",
+      "canonical": "1.2.3",
+      "prerelease": false
+    },
+    {
+      "text": "01.2.3",
+      "canonical": "01.2.3",
+      "prerelease": false
+    },
+    {
+      "text": "1.02.3",
+      "canonical": "1.02.3",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3-dev",
+      "canonical": "1.2.3-dev",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-dev.1",
+      "canonical": "1.2.3-dev.1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-dev.2",
+      "canonical": "1.2.3-dev.2",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-dev.10",
+      "canonical": "1.2.3-dev.10",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-alpha",
+      "canonical": "1.2.3-alpha",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-alpha.1",
+      "canonical": "1.2.3-alpha.1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-alpha.beta",
+      "canonical": "1.2.3-alpha.beta",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-beta",
+      "canonical": "1.2.3-beta",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-beta.2",
+      "canonical": "1.2.3-beta.2",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-beta.11",
+      "canonical": "1.2.3-beta.11",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-rc.1",
+      "canonical": "1.2.3-rc.1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-0",
+      "canonical": "1.2.3-0",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-1",
+      "canonical": "1.2.3-1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-01",
+      "canonical": "1.2.3-01",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-0x1",
+      "canonical": "1.2.3-0x1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3--1",
+      "canonical": "1.2.3--1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-a-b",
+      "canonical": "1.2.3-a-b",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-1a",
+      "canonical": "1.2.3-1a",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-99999999999999999999",
+      "canonical": "1.2.3-99999999999999999999",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3+1",
+      "canonical": "1.2.3+1",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3+2",
+      "canonical": "1.2.3+2",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3+10",
+      "canonical": "1.2.3+10",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3+build",
+      "canonical": "1.2.3+build",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3+build.1",
+      "canonical": "1.2.3+build.1",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3+0x1",
+      "canonical": "1.2.3+0x1",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3+-1",
+      "canonical": "1.2.3+-1",
+      "prerelease": false
+    },
+    {
+      "text": "1.2.3-dev+1",
+      "canonical": "1.2.3-dev+1",
+      "prerelease": true
+    },
+    {
+      "text": "1.2.3-dev.1+1",
+      "canonical": "1.2.3-dev.1+1",
+      "prerelease": true
+    },
+    {
+      "text": "0.11.3+1",
+      "canonical": "0.11.3+1",
+      "prerelease": false
+    },
+    {
+      "text": "0.11.3+17",
+      "canonical": "0.11.3+17",
+      "prerelease": false
+    },
+    {
+      "text": "0.13.0-nullsafety.0",
+      "canonical": "0.13.0-nullsafety.0",
+      "prerelease": true
+    },
+    {
+      "text": "2.0.0",
+      "canonical": "2.0.0",
+      "prerelease": false
+    },
+    {
+      "text": "2.0.0-0",
+      "canonical": "2.0.0-0",
+      "prerelease": true
+    },
+    {
+      "text": "2.0.0-dev.1",
+      "canonical": "2.0.0-dev.1",
+      "prerelease": true
+    },
+    {
+      "text": "9223372036854775807.0.0",
+      "canonical": "9223372036854775807.0.0",
+      "prerelease": false
+    },
+    {
+      "text": "9223372036854775808.0.0",
+      "invalid": true
+    },
+    {
+      "text": "1.2",
+      "invalid": true
+    },
+    {
+      "text": "1",
+      "invalid": true
+    },
+    {
+      "text": "v1.2.3",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3.4",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3-",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3+",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3-a..b",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3-a_b",
+      "invalid": true
+    },
+    {
+      "text": " 1.2.3",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3 ",
+      "invalid": true
+    },
+    {
+      "text": "",
+      "invalid": true
+    },
+    {
+      "text": "any",
+      "invalid": true
+    },
+    {
+      "text": "1.2.3-ü",
+      "invalid": true
+    }
+  ],
+  "order": [
+    ["0.0.1"],
+    ["0.1.0"],
+    ["0.11.3+1"],
+    ["0.11.3+17"],
+    ["0.13.0-nullsafety.0"],
+    ["1.0.0"],
+    ["1.2.3-0"],
+    ["1.2.3-01", "1.2.3-1"],
+    ["1.2.3--1"],
+    ["1.2.3-0x1"],
+    ["1.2.3-1a"],
+    ["1.2.3-99999999999999999999"],
+    ["1.2.3-a-b"],
+    ["1.2.3-alpha"],
+    ["1.2.3-alpha.1"],
+    ["1.2.3-alpha.beta"],
+    ["1.2.3-beta"],
+    ["1.2.3-beta.2"],
+    ["1.2.3-beta.11"],
+    ["1.2.3-dev"],
+    ["1.2.3-dev+1"],
+    ["1.2.3-dev.1"],
+    ["1.2.3-dev.1+1"],
+    ["1.2.3-dev.2"],
+    ["1.2.3-dev.10"],
+    ["1.2.3-rc.1"],
+    ["1.02.3", "01.2.3", "1.2.3"],
+    ["1.2.3+1"],
+    ["1.2.3+2"],
+    ["1.2.3+10"],
+    ["1.2.3+-1"],
+    ["1.2.3+0x1"],
+    ["1.2.3+build"],
+    ["1.2.3+build.1"],
+    ["2.0.0-0"],
+    ["2.0.0-dev.1"],
+    ["2.0.0"],
+    ["9223372036854775807.0.0"]
+  ],
+  "candidates": [
+    "0.0.3",
+    "0.0.4",
+    "0.1.0",
+    "0.2.3",
+    "0.2.3+1",
+    "0.2.9",
+    "0.3.0-0",
+    "0.3.0-dev",
+    "0.3.0",
+    "1.0.0-0",
+    "1.0.0",
+    "1.2.2",
+    "1.2.3-dev.1",
+    "1.2.3-dev.2",
+    "1.2.3",
+    "1.2.3+1",
+    "1.2.4",
+    "1.5.0",
+    "1.9.9",
+    "2.0.0-0",
+    "2.0.0-dev.1",
+    "2.0.0-dev.2",
+    "2.0.0",
+    "2.0.0+1",
+    "2.0.1",
+    "2.12.0-0",
+    "2.12.0",
+    "3.0.0-dev",
+    "3.0.0",
+    "3.14.1",
+    "4.0.0"
+  ],
+  "constraints": [
+    {
+      "constraint": "any",
+      "allows": [
+        "0.0.3",
+        "0.0.4",
+        "0.1.0",
+        "0.2.3",
+        "0.2.3+1",
+        "0.2.9",
+        "0.3.0-0",
+        "0.3.0-dev",
+        "0.3.0",
+        "1.0.0-0",
+        "1.0.0",
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0",
+        "2.0.0+1",
+        "2.0.1",
+        "2.12.0-0",
+        "2.12.0",
+        "3.0.0-dev",
+        "3.0.0",
+        "3.14.1",
+        "4.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": true
+    },
+    {
+      "constraint": " any ",
+      "allows": [
+        "0.0.3",
+        "0.0.4",
+        "0.1.0",
+        "0.2.3",
+        "0.2.3+1",
+        "0.2.9",
+        "0.3.0-0",
+        "0.3.0-dev",
+        "0.3.0",
+        "1.0.0-0",
+        "1.0.0",
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0",
+        "2.0.0+1",
+        "2.0.1",
+        "2.12.0-0",
+        "2.12.0",
+        "3.0.0-dev",
+        "3.0.0",
+        "3.14.1",
+        "4.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": true
+    },
+    {
+      "constraint": "1.2.3",
+      "allows": ["1.2.3"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^1.2.3",
+      "allows": ["1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^0.2.3",
+      "allows": ["0.2.3", "0.2.3+1", "0.2.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^0.0.3",
+      "allows": ["0.0.3", "0.0.4"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^0.0.0",
+      "allows": ["0.0.3", "0.0.4"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^1.2.3-dev.1",
+      "allows": ["1.2.3-dev.1", "1.2.3-dev.2", "1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^1.0.0-0",
+      "allows": [
+        "1.0.0-0",
+        "1.0.0",
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^0.2.3+1",
+      "allows": ["0.2.3+1", "0.2.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^ 1.2.3",
+      "allows": ["1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "^1.2.3 <2.0.0",
+      "invalid": true
+    },
+    {
+      "constraint": ">=1.2.3",
+      "allows": [
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0",
+        "2.0.0+1",
+        "2.0.1",
+        "2.12.0-0",
+        "2.12.0",
+        "3.0.0-dev",
+        "3.0.0",
+        "3.14.1",
+        "4.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">1.2.3",
+      "allows": [
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0",
+        "2.0.0+1",
+        "2.0.1",
+        "2.12.0-0",
+        "2.12.0",
+        "3.0.0-dev",
+        "3.0.0",
+        "3.14.1",
+        "4.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "<2.0.0",
+      "allows": [
+        "0.0.3",
+        "0.0.4",
+        "0.1.0",
+        "0.2.3",
+        "0.2.3+1",
+        "0.2.9",
+        "0.3.0-0",
+        "0.3.0-dev",
+        "0.3.0",
+        "1.0.0-0",
+        "1.0.0",
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "<=2.0.0",
+      "allows": [
+        "0.0.3",
+        "0.0.4",
+        "0.1.0",
+        "0.2.3",
+        "0.2.3+1",
+        "0.2.9",
+        "0.3.0-0",
+        "0.3.0-dev",
+        "0.3.0",
+        "1.0.0-0",
+        "1.0.0",
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.2.3 <2.0.0",
+      "allows": ["1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.2.3<2.0.0",
+      "allows": ["1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">= 1.2.3 < 2.0.0",
+      "allows": ["1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.2.3 <2.0.0-dev.1",
+      "allows": ["1.2.3", "1.2.3+1", "1.2.4", "1.5.0", "1.9.9", "2.0.0-0"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=2.0.0-dev.1 <2.0.0",
+      "allows": ["2.0.0-dev.1", "2.0.0-dev.2"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.2.3 <2.0.0+1",
+      "allows": [
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">1.2.3 <=1.2.3",
+      "allows": [],
+      "isEmpty": true,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.2.3 <=1.2.3",
+      "allows": ["1.2.3"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=2.0.0 <1.0.0",
+      "allows": [],
+      "isEmpty": true,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.0.0 >=1.5.0 <3.0.0 <2.0.0",
+      "allows": ["1.5.0", "1.9.9"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=1.0.0 >1.0.0",
+      "allows": [
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9",
+        "2.0.0-0",
+        "2.0.0-dev.1",
+        "2.0.0-dev.2",
+        "2.0.0",
+        "2.0.0+1",
+        "2.0.1",
+        "2.12.0-0",
+        "2.12.0",
+        "3.0.0-dev",
+        "3.0.0",
+        "3.14.1",
+        "4.0.0"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "<2.0.0 <=2.0.0",
+      "allows": [
+        "0.0.3",
+        "0.0.4",
+        "0.1.0",
+        "0.2.3",
+        "0.2.3+1",
+        "0.2.9",
+        "0.3.0-0",
+        "0.3.0-dev",
+        "0.3.0",
+        "1.0.0-0",
+        "1.0.0",
+        "1.2.2",
+        "1.2.3-dev.1",
+        "1.2.3-dev.2",
+        "1.2.3",
+        "1.2.3+1",
+        "1.2.4",
+        "1.5.0",
+        "1.9.9"
+      ],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "1.2.3 1.2.3",
+      "allows": ["1.2.3"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "1.2.3 2.0.0",
+      "allows": [],
+      "isEmpty": true,
+      "isAny": false
+    },
+    {
+      "constraint": ">=2.12.0-0 <3.0.0",
+      "allows": ["2.12.0-0", "2.12.0"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": ">=2.18.0 <4.0.0",
+      "allows": ["3.0.0-dev", "3.0.0", "3.14.1"],
+      "isEmpty": false,
+      "isAny": false
+    },
+    {
+      "constraint": "",
+      "invalid": true
+    },
+    {
+      "constraint": "   ",
+      "invalid": true
+    },
+    {
+      "constraint": ">=",
+      "invalid": true
+    },
+    {
+      "constraint": "^",
+      "invalid": true
+    },
+    {
+      "constraint": "~1.2.3",
+      "invalid": true
+    },
+    {
+      "constraint": "1.2",
+      "invalid": true
+    },
+    {
+      "constraint": "1.2.x",
+      "invalid": true
+    },
+    {
+      "constraint": ">=1.2.3 || <1.0.0",
+      "invalid": true
+    },
+    {
+      "constraint": ">=1.2.3, <2.0.0",
+      "invalid": true
+    },
+    {
+      "constraint": "=1.2.3",
+      "invalid": true
+    },
+    {
+      "constraint": "1.2.3foo",
+      "invalid": true
+    },
+    {
+      "constraint": ">=9223372036854775808.0.0",
+      "invalid": true
+    }
+  ]
+}

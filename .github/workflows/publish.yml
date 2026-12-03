@@ -1,0 +1,211 @@
+name: Publish
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the Visual Studio Marketplace each extension whose version it lacks
+        required: true
+        type: boolean
+        default: false
+
+# Nothing here may write by default. No Marketplace credential is stored: the one job that may ask
+# GitHub for an OIDC token reads the repository and nothing else, and trades each token for a
+# Marketplace credential that lasts 15 minutes (Trusted Publishing, CONTRIBUTING.md, "Releases").
+# The job that attaches files to a release is the only one that can write, and can ask for no token.
+# Install scripts are not run in any job, and every action is a commit, not a tag.
+permissions:
+  contents: read
+
+env:
+  # The only shape of file the plan may name: what `npm run package` writes for a version the
+  # Marketplace takes (no leading zero). Each job that reads the plan checks every entry against it.
+  VSIX_FILE: '^[a-z0-9-]+-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.vsix$'
+
+jobs:
+  # Builds and tests with no secret, no OIDC token and no cache. What it packages is what the next
+  # job publishes, unrebuilt.
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before anything is built: the tree that is packaged must hold no secret. `ci.yml` scanned
+      # each commit as it was pushed; this is the last look, at what will be shipped.
+      - name: Install gitleaks
+        run: bash scripts/install-gitleaks.sh
+      - name: Scan the tree for secrets
+        run: gitleaks dir --config .gitleaks.toml --redact --verbose --no-banner --exit-code 1 .
+      # What to publish, and on which channel, is decided here, before anything is built
+      # (CONTRIBUTING.md, "Releases"): each extension whose version the Marketplace lacks, on its own
+      # version's channel. A release-channel manager without a released container, a GitHub release
+      # marked the other way, a Marketplace that cannot be read, or nothing new stop the run here.
+      - name: Decide what to publish
+        id: plan
+        env:
+          # `format` makes `false` a string, which `||` would otherwise replace with the empty one.
+          RELEASE_PRERELEASE: >-
+            ${{ github.event_name == 'release' && format('{0}', github.event.release.prerelease) || '' }}
+          # Whether the publish job will run: its `if`, so a test run may have nothing new.
+          PUBLISH: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+        run: node scripts/release-plan.mjs
+      # No cache, as in the publish job: what this job packages is published unrebuilt, and CI on
+      # `main` saves an entry under the same key, so an entry it left could decide what is in the
+      # files a reviewer approves. A release is rare.
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # Pinned so the Extension Host suite does not depend on the runner image's preinstalled SDKs.
+      - name: Set up .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Run quality checks
+        run: npm run check
+      - name: Run Extension Host tests
+        run: xvfb-run -a npm test
+      - name: Package extensions
+        run: npm run package
+      - name: Upload VSIX files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: top-marks-package-managers-vsix
+          path: dist/*.vsix
+          if-no-files-found: error
+
+  # The only job that can ask GitHub for an OIDC token, and only after the environment's approval:
+  # the Marketplace's Trusted Publishing policy names this repository, this workflow and the
+  # `marketplace` environment, so a token from anywhere else is refused. It builds, tests and runs
+  # nothing from the repository, and decides nothing: it publishes the files the build made, those
+  # the build chose, on the channels and in the order the build chose.
+  publish:
+    name: Publish to the Visual Studio Marketplace
+    needs: build
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: an entry another job saved would be unpacked here, before a token is asked for, and
+      # could replace the Node.js that publishes with it. The setting stops the action turning one
+      # on by itself if `package.json` comes to name a package manager.
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # Only to have vsce at the version the lockfile pins, with its hash checked.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Download VSIX files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: top-marks-package-managers-vsix
+          path: dist
+      # vsce takes the publisher and the extension it publishes from inside each file, and the
+      # credential it is given is good for the whole publisher. So every file
+      # in `dist/`, and every entry of the plan, is checked here against this job's own checkout of
+      # the commit before anything is published: the publisher, name and version in both of each
+      # file's manifests, and its pre-release flag. It is done here, not in the build job, because
+      # the build job runs the dependency tree's code and its tests; this job runs only pinned
+      # actions, an install with no scripts, and this script, which uses Node.js alone. One
+      # problem anywhere stops the run with every problem listed, and nothing published.
+      - name: Check every VSIX against the commit and the plan
+        run: node scripts/check-vsix.mjs
+        env:
+          PLAN: ${{ needs.build.outputs.publish }}
+      # The plan is `pre-release:<file>` or `release:<file>` entries, the container first when it is
+      # in the run. Every entry is checked before the first is published, so a bad one publishes
+      # nothing. Each GitHub OIDC token can be exchanged once, and the credential lasts 15 minutes:
+      # vsce (4.1.0, `oidc.js`) asks GitHub for a new token and exchanges it for every file it
+      # publishes, so each pass of the second loop has its own.
+      - name: Publish to Visual Studio Marketplace
+        run: |
+          read -ra entries <<< "$PLAN"
+          if [ "${#entries[@]}" -eq 0 ]; then
+            echo "The build did not decide what to publish." >&2; exit 1
+          fi
+          for entry in "${entries[@]}"; do
+            case "$entry" in
+              pre-release:* | release:*) ;;
+              *) echo "The build's plan holds $entry, which is not an entry." >&2; exit 1 ;;
+            esac
+            file="${entry#*:}"
+            if ! [[ "$file" =~ $VSIX_FILE ]]; then
+              echo "The build's plan names $file, which is not a VSIX it makes." >&2; exit 1
+            fi
+          done
+          for entry in "${entries[@]}"; do
+            case "$entry" in
+              pre-release:*) channel=(--pre-release) ;;
+              release:*) channel=() ;;
+            esac
+            file="${entry#*:}"
+            npx --no-install vsce publish --oidc "${channel[@]}" --packagePath "dist/$file"
+          done
+        env:
+          PLAN: ${{ needs.build.outputs.publish }}
+
+  # Attaches to a release the files it published. It can write to the repository, so it has no
+  # secret, can ask for no OIDC token, and runs no code from it.
+  attach:
+    name: Attach VSIX to the GitHub release
+    needs:
+      - build
+      - publish
+    if: >-
+      github.event_name == 'release' && !cancelled() && needs.build.result == 'success' &&
+      (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download VSIX files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: top-marks-package-managers-vsix
+          path: dist
+      # The artifact holds every extension; a release lists only what it published. Each entry is
+      # checked here too, so that this job is safe by itself and not only because it runs after the
+      # publish job checked the same plan.
+      - name: Keep the published VSIX files
+        run: |
+          mkdir release
+          read -ra entries <<< "$PLAN"
+          for entry in "${entries[@]}"; do
+            file="${entry#*:}"
+            if ! [[ "$file" =~ $VSIX_FILE ]]; then
+              echo "The build's plan names $file, which is not a VSIX it makes." >&2; exit 1
+            fi
+          done
+          for entry in "${entries[@]}"; do
+            mv "dist/${entry#*:}" release/
+          done
+        env:
+          PLAN: ${{ needs.build.outputs.publish }}
+      - name: Attach VSIX to GitHub release
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          files: release/*.vsix
+          fail_on_unmatched_files: true

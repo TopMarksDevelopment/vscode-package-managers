@@ -1,0 +1,16 @@
+name: sandbox_flutter
+description: A Flutter project with no lock. Its sdk packages move with Flutter and are never offered an update.
+publish_to: none
+
+environment:
+  sdk: ^3.4.0
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -1,0 +1,4 @@
+{
+  "name": "psr/log",
+  "description": "A dependency's own manifest, which is never a project."
+}

@@ -1,0 +1,61 @@
+{
+  "name": "top-marks-package-managers",
+  "displayName": "Top Marks Package Managers",
+  "description": "The shared Activity Bar home for the Top Marks package manager extensions, which find and update vulnerable and outdated dependencies.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/package-manager-container#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/package-manager-container"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#126b5d",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "package manager",
+    "dependencies",
+    "updates",
+    "vulnerabilities",
+    "security"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "topMarksPackageManagers",
+          "title": "Top Marks Package Managers",
+          "icon": "view-icon.svg"
+        }
+      ]
+    }
+  },
+  "files": [
+    "icon.png",
+    "LICENSE",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

@@ -1,0 +1,147 @@
+/**
+ * Hand-written answers of an index, to the shape the specifications give: PEP 691 (the Simple API in
+ * JSON) with PEP 592 (`yanked`) and PEP 700 (`upload-time`), and the `info` object of PyPI’s JSON API.
+ * Synthetic: the project, its versions, hashes and addresses are invented, to hold in one page what
+ * no real project holds at once. What PyPI really sends is in `fixtures/pypi/`.
+ */
+export const SIMPLE_SAMPLE_PROJECT: unknown = {
+  meta: { 'api-version': '1.3' },
+  name: 'sample-project',
+  versions: ['1.0.0', '1.2.0', '1.3.0', '2.0.0', '2.1.0rc1', '2.0.0.post1', '3.0.0'],
+  files: [
+    {
+      filename: 'sample_project-1.0.0-py3-none-any.whl',
+      url: 'https://files.example.test/packages/aa/sample_project-1.0.0-py3-none-any.whl',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000001' },
+      'requires-python': '>=3.7',
+      yanked: false,
+      size: 1024,
+      'upload-time': '2021-03-04T10:00:00.000000Z',
+    },
+    {
+      filename: 'sample-project-1.0.0.tar.gz',
+      url: 'https://files.example.test/packages/aa/sample-project-1.0.0.tar.gz',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000002' },
+      'requires-python': '>=3.7',
+      yanked: false,
+      size: 2048,
+      'upload-time': '2021-03-04T09:59:00.000000Z',
+    },
+    {
+      filename: 'sample_project-1.2.0.tar.gz',
+      url: 'https://files.example.test/packages/bb/sample_project-1.2.0.tar.gz',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000003' },
+      'requires-python': '>=3.8',
+      yanked: false,
+      size: 2048,
+      'upload-time': '2022-01-10T12:30:00.123456Z',
+    },
+    {
+      filename: 'sample_project-1.3.0-py3-none-any.whl',
+      url: 'https://files.example.test/packages/cc/sample_project-1.3.0-py3-none-any.whl',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000004' },
+      'requires-python': '>=3.8',
+      yanked: 'Broken metadata; use 2.0.0',
+      size: 1024,
+      'upload-time': '2022-06-01T08:00:00.000000Z',
+    },
+    {
+      filename: 'sample_project-1.3.0.tar.gz',
+      url: 'https://files.example.test/packages/cc/sample_project-1.3.0.tar.gz',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000005' },
+      'requires-python': '>=3.8',
+      yanked: 'Broken metadata; use 2.0.0',
+      size: 2048,
+      'upload-time': '2022-06-01T08:00:01.000000Z',
+    },
+    {
+      filename: 'sample_project-2.0.0-py3-none-any.whl',
+      url: 'https://files.example.test/packages/dd/sample_project-2.0.0-py3-none-any.whl',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000006' },
+      'requires-python': '>=3.9',
+      yanked: false,
+      size: 1024,
+      'upload-time': '2023-02-02T00:00:00Z',
+    },
+    {
+      filename: 'sample_project-2.0.0-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl',
+      url: 'https://files.example.test/packages/dd/sample_project-2.0.0-cp39-cp39-manylinux_2_17_x86_64.manylinux2014_x86_64.whl',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000007' },
+      'requires-python': '>=3.9',
+      yanked: 'A bad build for this platform',
+      size: 4096,
+      'upload-time': '2023-02-02T00:05:00Z',
+    },
+    {
+      filename: 'sample_project-2.0.0.post1-1-py3-none-any.whl',
+      url: 'https://files.example.test/packages/ee/sample_project-2.0.0.post1-1-py3-none-any.whl',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000008' },
+      'requires-python': '>=3.9',
+      size: 1024,
+      'upload-time': '2023-03-01T00:00:00Z',
+    },
+    {
+      filename: 'sample_project-2.1.0rc1-py3-none-any.whl',
+      url: 'https://files.example.test/packages/ff/sample_project-2.1.0rc1-py3-none-any.whl',
+      hashes: { sha256: '0000000000000000000000000000000000000000000000000000000000000009' },
+      'requires-python': '>=3.9',
+      yanked: false,
+      size: 1024,
+      'upload-time': '2023-09-09T09:09:09Z',
+    },
+    {
+      filename: 'sample_project-3.0.0-py3-none-any.whl',
+      url: 'https://files.example.test/packages/gg/sample_project-3.0.0-py3-none-any.whl',
+      hashes: { sha256: '000000000000000000000000000000000000000000000000000000000000000a' },
+      'requires-python': '>=3.12',
+      yanked: false,
+      size: 1024,
+      'upload-time': '2024-05-05T05:05:05Z',
+    },
+    {
+      filename: 'sample_project-3.0.0-py3-none-any.whl.metadata',
+      url: 'https://files.example.test/packages/gg/sample_project-3.0.0-py3-none-any.whl.metadata',
+      hashes: {},
+      yanked: false,
+    },
+    {
+      filename: 'other_project-9.9.9-py3-none-any.whl',
+      url: 'https://files.example.test/packages/hh/other_project-9.9.9-py3-none-any.whl',
+      hashes: {},
+      yanked: false,
+    },
+    {
+      filename: 'sample_project-not.a.version-py3-none-any.whl',
+      url: 'https://files.example.test/packages/ii/sample_project-not.a.version-py3-none-any.whl',
+      hashes: {},
+      yanked: false,
+    },
+  ],
+};
+
+export const JSON_SAMPLE_PROJECT: unknown = {
+  info: {
+    name: 'sample-project',
+    version: '3.0.0',
+    summary: 'A sample project that exists only in a test fixture',
+    license:
+      'MIT License\n\nCopyright (c) nobody\n\nPermission is hereby granted, free of charge, to any person obtaining a copy...',
+    license_expression: null,
+    home_page: 'https://sample.example.test/',
+    package_url: 'https://pypi.org/project/sample-project/',
+    project_urls: {
+      Documentation: 'https://docs.example.test/sample-project',
+      Source: 'https://code.example.test/sample/sample-project',
+      Homepage: 'https://sample.example.test/',
+      Chat: 'javascript:alert(1)',
+      Mail: 'mailto:someone@example.test',
+    },
+    requires_python: '>=3.12',
+    yanked: false,
+    yanked_reason: null,
+  },
+  last_serial: 1,
+  releases: {},
+  urls: [],
+  vulnerabilities: [],
+};

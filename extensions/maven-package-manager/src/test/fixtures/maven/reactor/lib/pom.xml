@@ -1,0 +1,27 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.example.ws</groupId>
+    <artifactId>root</artifactId>
+    <version>1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>lib</artifactId>
+  <properties>
+    <commons.version>3.14.0-lib</commons.version>
+  </properties>
+  <dependencies>
+    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>${guava.version}</version></dependency>
+    <dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>alpha</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>beta</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>gamma</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>delta</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>epsilon</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>zeta</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>eta</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>self</artifactId></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>theta</artifactId><version>1.2.3</version></dependency>
+    <dependency><groupId>org.example.lib</groupId><artifactId>beta</artifactId><version>1.9-explicit</version><classifier>tests</classifier></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>[4.12,4.13.2]</version><scope>test</scope></dependency>
+  </dependencies>
+</project>

@@ -1,0 +1,26 @@
+[
+  {
+    "version": "2.7.8",
+    "sha256": "3da35dc2abb99d8ef3fdb1dec3166c39189f7cb29974a225e7bbca04c1b2c6e0",
+    "note": "the lowest version on which every real-Composer assertion holds"
+  },
+  {
+    "version": "2.8.12",
+    "sha256": "f446ea719708bb85fcbf4ef18def5d0515f1f9b4d703f6d820c9c1656e10a2f2",
+    "note": "the last version that writes a map when it adds to a list"
+  },
+  {
+    "version": "2.9.8",
+    "sha256": "59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890",
+    "note": "keeps a list a list"
+  },
+  {
+    "version": "2.10.3",
+    "sha256": "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6"
+  },
+  {
+    "version": "2.11.2",
+    "sha256": "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028",
+    "note": "the newest tested; bump by hand when Composer releases another"
+  }
+]

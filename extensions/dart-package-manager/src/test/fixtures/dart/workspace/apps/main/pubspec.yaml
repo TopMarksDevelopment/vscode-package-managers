@@ -1,0 +1,9 @@
+name: main
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.11.0
+dependencies:
+  alpha: ^1.0.0
+  a:
+    path: ../../pkgs/a

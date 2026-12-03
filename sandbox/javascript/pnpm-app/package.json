@@ -1,0 +1,14 @@
+{
+  "name": "sandbox-pnpm-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "pnpm project, chosen by its packageManager field.",
+  "packageManager": "pnpm@12.9.1",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "semver": "^7.6.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  }
+}

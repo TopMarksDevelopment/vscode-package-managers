@@ -1,0 +1,19 @@
+[project]
+name = "sandbox-app"
+version = "0.1.0"
+description = "A uv project for trying the Python manager by hand"
+requires-python = ">=3.9"
+dependencies = [
+    "requests>=2.25,<2.30",
+    "Jinja2==3.0.0",
+    "click>=8.0 ; python_version >= '3.9'",
+]
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=5.4"]
+
+[dependency-groups]
+dev = ["pytest>=7.0"]
+
+[tool.uv]
+package = false

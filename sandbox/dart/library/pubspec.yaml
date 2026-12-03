@@ -1,0 +1,14 @@
+name: sandbox_library
+description: A package with no pubspec.lock, as libraries usually have, so its rows have no version to compare.
+publish_to: none
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  http: ^1.2.0
+  # A package name pub.dev has never had: it is looked up and said not to exist.
+  top_marks_no_such_package_example: ^1.0.0
+
+dev_dependencies:
+  pedantic: ^1.11.0

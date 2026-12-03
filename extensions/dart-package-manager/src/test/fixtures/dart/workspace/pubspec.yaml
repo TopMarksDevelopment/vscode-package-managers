@@ -1,0 +1,8 @@
+name: _
+publish_to: none
+environment:
+  sdk: ^3.11.0
+workspace:
+  - apps/main
+  - pkgs/*
+  - tools

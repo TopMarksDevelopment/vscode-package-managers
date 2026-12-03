@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/*", "tools/c"]
+exclude = ["crates/skip"]
+resolver = "2"
+
+[workspace.dependencies]
+serde = "1"

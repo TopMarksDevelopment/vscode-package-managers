@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/TopMarksDevelopment/vscode-package-managers/discussions
+    about: Ask for help or discuss an idea before it becomes scoped work.
+  - name: Security vulnerability
+    url: https://github.com/TopMarksDevelopment/vscode-package-managers/security/advisories/new
+    about: Report security issues privately. Do not disclose them in a public issue.

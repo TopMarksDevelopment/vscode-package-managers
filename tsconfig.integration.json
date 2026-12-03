@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": false,
+    "outDir": ".test-out",
+    "rootDir": ".",
+    "sourceMap": true,
+    "types": ["mocha", "node", "vscode"]
+  },
+  "include": ["src/**/*.ts", "extensions/*/src/**/*.ts"]
+}

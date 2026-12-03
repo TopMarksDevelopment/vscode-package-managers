@@ -1,0 +1,1099 @@
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* The rules below set `display` on elements the attribute hides, and an author rule beats the browser's. */
+[hidden] {
+  display: none !important;
+}
+
+/*
+ * Colours the theme supplies too faintly for what they carry (WCAG 2.2: 3:1 for the edge of a control,
+ * 4.5:1 for text). The edge of a field is drawn from the text colour, as much of it as the lightest
+ * theme needs, and a high-contrast theme keeps its own border. The list colours are the theme's
+ * warning and error colours made for text; high-contrast themes do not set them, and their editor
+ * colours already pass. `npm run audit:contrast` checks all of it in the real themes.
+ */
+body {
+  --error: var(--vscode-list-errorForeground, var(--vscode-errorForeground));
+  --field-border: var(
+    --vscode-contrastBorder,
+    color-mix(in srgb, var(--vscode-foreground) 55%, var(--vscode-sideBar-background))
+  );
+  --warning: var(--vscode-list-warningForeground, var(--vscode-editorWarning-foreground));
+  margin: 0;
+  padding: 0 8px 8px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-sideBar-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  letter-spacing: 0;
+}
+
+/* Light themes put their text colour closer to the page, so the same share of it gives a fainter edge. */
+body.vscode-light {
+  --field-border: var(
+    --vscode-contrastBorder,
+    color-mix(in srgb, var(--vscode-foreground) 75%, var(--vscode-sideBar-background))
+  );
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+a {
+  color: var(--vscode-textLink-foreground);
+}
+
+a:hover {
+  color: var(--vscode-textLink-activeForeground);
+}
+
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+/*
+ * A filled button is close to the focus colour in most themes, so a ring drawn over its edge cannot be
+ * seen. Standing 2px off it, as VS Code's own buttons do, puts the ring on the page. A theme that
+ * gives buttons a border would then show two rings, so the ring replaces the border while it is
+ * there. The controls left out sit flush in a row, a strip or a header, where a ring outside would
+ * be clipped.
+ */
+button:not(
+    .tab,
+    .row-main,
+    .accordion-header,
+    .inline-link,
+    .icon-button,
+    .tab-menu-item
+  ):focus-visible {
+  border-color: transparent;
+  outline-offset: 2px;
+}
+
+button {
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button.secondary:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.danger {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+/*
+ * The theme's error background is pale in a light theme and dark in a dark one, so the text takes the
+ * page's colour (white on it was 1.3:1 in Light+) and the edge, not the fill alone, says "danger".
+ */
+button.danger:hover:not(:disabled) {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--error));
+  color: var(--vscode-foreground);
+  background: var(
+    --vscode-inputValidation-errorBackground,
+    var(--vscode-button-secondaryHoverBackground)
+  );
+}
+
+button.inline-link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--vscode-textLink-foreground);
+  background: transparent;
+  text-decoration: underline;
+}
+
+button.inline-link:hover:not(:disabled) {
+  color: var(--vscode-textLink-activeForeground);
+  background: transparent;
+}
+
+select {
+  min-width: 0;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid var(--field-border);
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+}
+
+input[type='checkbox'] {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 2px;
+  appearance: none;
+  color: var(--vscode-checkbox-foreground);
+  background: var(--vscode-checkbox-background);
+  cursor: pointer;
+}
+
+input[type='checkbox']:checked::before {
+  width: 4px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: '';
+  transform: translateY(-1px) rotate(45deg);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 6px;
+  background: var(--vscode-sideBar-background);
+}
+
+.toolbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.prerelease {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.search {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  height: 28px;
+  border: 1px solid var(--field-border);
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+}
+
+.search:focus-within {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.search-icon {
+  align-self: center;
+  justify-self: center;
+  opacity: 0.75;
+}
+
+.search input {
+  min-width: 0;
+  height: 26px;
+  padding: 2px 6px 2px 0;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+}
+
+/* The theme's placeholder colour is 2.3:1 on the 2026 themes, so it is drawn from the text colour, like the field's edge. */
+.search input::placeholder {
+  color: color-mix(in srgb, var(--vscode-input-foreground) 90%, var(--vscode-input-background));
+}
+
+/*
+ * One row that never scrolls: the tabs that fit, then More with the rest (`renderTabStrip`). The tabs
+ * sit edge to edge, with their spacing in their padding, so the widths the strip measures add up to
+ * the room they take.
+ */
+.tab-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 -8px 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+.tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+  background: transparent;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* The button of an open panel is filled and edged, and says aria-expanded, so the state is not a colour alone. */
+.icon-button[aria-expanded='true'] {
+  border-color: var(--vscode-inputOption-activeBorder, transparent);
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+  background: var(--vscode-inputOption-activeBackground);
+}
+
+.icon-button.warning:not([aria-expanded='true']) {
+  color: var(--warning);
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-foreground));
+  background: transparent;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.tab:hover:not(:disabled) {
+  color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+  background: transparent;
+}
+
+.tab.selected {
+  border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+  color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+}
+
+.count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 8px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/*
+ * Vulnerable's count asks for action, so it is in the error colour made for text, on the page's own
+ * background with an edge, as a vulnerable badge is: the theme's badge fill under it was too faint a
+ * pair in light themes. The number is there too, so it is not the colour alone.
+ */
+.count.urgent {
+  border: 1px solid currentColor;
+  color: var(--error);
+  background: transparent;
+  line-height: 14px;
+}
+
+/* Beside the tabs, as tall as they are, with Vulnerable's and Updates' counts while they are behind it. */
+.tab-more {
+  display: inline-flex;
+  gap: 2px;
+  min-width: 26px;
+  min-height: 22px;
+  padding: 0 3px;
+}
+
+.tab-more[aria-expanded='true'] {
+  border-color: transparent;
+}
+
+/*
+ * The one thing that floats over the rows: a chooser that closes when a view is chosen, on Escape and
+ * on a click away (docs/architecture/package-manager-family.md, "The tab strip"). It takes VS Code's
+ * menu colours, so it looks like the panel title's own More.
+ */
+.tab-menu {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
+  border-radius: 4px;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  background: var(--vscode-menu-background, var(--vscode-sideBar-background));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+}
+
+.tab-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 3px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.tab-menu-label {
+  flex: 1;
+}
+
+.tab-menu-item:hover:not(:disabled),
+.tab-menu-item:focus-visible {
+  outline: 0;
+  color: var(--vscode-menu-selectionForeground, var(--vscode-foreground));
+  background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
+}
+
+.summary {
+  margin: 4px 2px 8px;
+  font-size: 11px;
+}
+
+/* A notice can name a setting, a path or a host, which has no space to break at. */
+.notice {
+  margin: 6px 2px 10px;
+  padding-left: 8px;
+  border-left: 2px solid var(--vscode-editorInfo-foreground);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.notice.error {
+  border-left-color: var(--error);
+  color: var(--error);
+}
+
+.notice.warning {
+  border-left-color: var(--warning);
+}
+
+/* Critical and high advisories take the error colour without the red text of an alert. */
+.notice.vulnerability-banner.severe {
+  border-left-color: var(--error);
+}
+
+.vulnerability-banner button {
+  margin-left: 4px;
+}
+
+.notice.progress {
+  border-left-color: var(--vscode-progressBar-background);
+}
+
+.notice.progress .codicon {
+  margin-right: 4px;
+  vertical-align: text-bottom;
+}
+
+/* VS Code puts this class on the body when the user has asked for less motion; the icon stays, still. */
+.vscode-reduce-motion .codicon.codicon-modifier-spin {
+  animation: none;
+}
+
+.list-heading,
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 6px;
+  font-size: 11px;
+}
+
+.package-list,
+.source-list,
+.project-choices,
+.dependency-list,
+.vulnerability-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rows scale down with the sidebar, so layout decisions follow the list's width, not the window's. */
+.package-list {
+  container-type: inline-size;
+}
+
+.package-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-rows: repeat(3, auto);
+  column-gap: 10px;
+  margin: 0 -8px;
+  border-bottom: 1px solid var(--vscode-tree-tableColumnsBorder, transparent);
+}
+
+.package-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+/* The row button shares the row's grid so an action can sit above the version it installs. */
+.row-main {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.row-main:hover:not(:disabled) {
+  background: transparent;
+}
+
+.row-main > .package-icon {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  width: 40px;
+  height: 40px;
+}
+
+.row-action {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  margin: 6px 8px 0 0;
+}
+
+.package-title,
+.package-description,
+.package-footer {
+  grid-column: 2 / -1;
+  min-width: 0;
+  line-height: 18px;
+}
+
+.with-action .package-title,
+.with-action .package-description {
+  grid-column: 2;
+}
+
+.package-title {
+  display: flex;
+  grid-row: 1;
+  align-items: center;
+  gap: 5px;
+}
+
+.package-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-mark,
+.project-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.status-mark .codicon {
+  font-size: 14px;
+}
+
+.status-mark.deprecated,
+.status-mark.vulnerable.low,
+.status-mark.vulnerable.moderate,
+.status-mark.vulnerable.unknown {
+  color: var(--warning);
+}
+
+.status-mark.vulnerable.high,
+.status-mark.vulnerable.critical,
+.status-mark.issue {
+  color: var(--error);
+}
+
+.project-count {
+  gap: 2px;
+  font-size: 11px;
+}
+
+.package-description {
+  grid-row: 2;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.package-footer {
+  display: flex;
+  grid-row: 3;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.package-publisher {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.publisher-name,
+.publisher-extras {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Downloads and the source only take what the owner's name leaves, so the owner stays readable. */
+.publisher-extras {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.publisher-name + .publisher-extras,
+.verified-mark + .publisher-extras {
+  margin-left: 4px;
+}
+
+.package-versions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.version-arrow {
+  font-size: 12px;
+}
+
+.package-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.package-icon.placeholder {
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-widget-border, transparent));
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.package-metadata {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version {
+  overflow: hidden;
+  max-width: 140px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 10px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The edge and the arrow say "target"; the link colour was 4.3:1 on the 2026 light theme's hovered row. */
+.version.target {
+  border-color: var(--vscode-textLink-foreground);
+  background: transparent;
+}
+
+@container (max-width: 260px) {
+  .package-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .row-main > .package-icon {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.badge {
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/*
+ * Low and moderate: the edge carries the warning colour and the words keep the page's own. A theme's
+ * warning colour need not be readable as text this small (Light 2026: 4.2:1 where 4.5:1 is the bar).
+ */
+.badge.vulnerable.low,
+.badge.vulnerable.moderate {
+  border-color: var(--warning);
+  color: var(--vscode-foreground);
+}
+
+.badge.vulnerable,
+.badge.vulnerable.high,
+.badge.vulnerable.critical {
+  color: var(--error);
+}
+
+.loading-row {
+  height: 44px;
+  margin: 0 -8px;
+  border-top: 1px solid var(--vscode-tree-tableColumnsBorder, transparent);
+  background: linear-gradient(90deg, transparent, var(--vscode-list-hoverBackground), transparent);
+  background-size: 200% 100%;
+  animation: loading 1.4s ease-in-out infinite;
+}
+
+.vscode-reduce-motion .loading-row {
+  animation: none;
+}
+
+@keyframes loading {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.load-more {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.source {
+  display: grid;
+  gap: 4px;
+  min-height: 58px;
+  margin: 0 -8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--vscode-tree-tableColumnsBorder, transparent);
+}
+
+.source:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.source-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The word carries the state; the dot is the same thing in a colour, and is hidden from assistive technology. */
+.source-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+}
+
+.source-status {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vscode-testing-iconPassed);
+}
+
+.source.disabled .source-status {
+  background: var(--vscode-disabledForeground);
+}
+
+.source-details {
+  min-width: 0;
+}
+
+.source-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-location,
+.source-origin {
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Provenance decides which actions are allowed, so it wraps rather than being truncated. */
+.source-origin {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The form that adds a source: labelled fields stacked in the sidebar's width, with its notes below. */
+.source-form {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--vscode-tree-tableColumnsBorder, transparent);
+  border-bottom: 1px solid var(--vscode-tree-tableColumnsBorder, transparent);
+}
+
+.source-field {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.source-form input[type='text'] {
+  min-width: 0;
+  height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--field-border);
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+}
+
+.source-form select {
+  width: 100%;
+}
+
+.source-form input:disabled,
+.source-form select:disabled {
+  opacity: 0.5;
+}
+
+.source-form-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.source-form-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.details-header {
+  display: grid;
+  grid-template-columns: 24px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.details-title {
+  min-width: 0;
+}
+
+.details h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.details h3 {
+  margin: 0;
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.details h4 {
+  margin: 8px 0 2px;
+  font-size: 11px;
+}
+
+.details-section {
+  margin: 12px 0;
+}
+
+.version-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.project-choice {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--vscode-tree-tableColumnsBorder, transparent);
+}
+
+.project-choice label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The edge says it is a warning; the words keep the page's own colour. The text starts under the name. */
+.project-note {
+  margin: 2px 0 0 14px;
+  padding-left: 6px;
+  border-left: 2px solid var(--warning);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* The version of a project that has the package says so with a tick as well as the colour of a badge. */
+.version.installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-color: var(--vscode-contrastBorder, transparent);
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+}
+
+.version-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.not-installed {
+  font-size: 11px;
+}
+
+/*
+ * An advisory notice is an accordion: the whole header is the button, with a chevron at the end that
+ * turns when it opens. The edge carries the severity; the words keep the page's own colour.
+ */
+.advisory-notice {
+  margin: 6px 0 10px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, var(--field-border)));
+  border-left: 2px solid var(--error);
+  line-height: 1.45;
+}
+
+.accordion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px 4px 8px;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  font-size: inherit;
+  text-align: left;
+}
+
+.accordion-header:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.accordion-header > .codicon {
+  flex: none;
+}
+
+.accordion-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.accordion-text > .badge {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+/* A low or moderate advisory is a warning; the rest are errors. */
+.advisory-notice.severity-low,
+.advisory-notice.severity-moderate {
+  border-left-color: var(--warning);
+}
+
+.advisory-notice .disclosure-panel {
+  margin: 0;
+  padding: 0 8px 6px;
+}
+
+.disclosure-panel {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+/* A panel that warns takes the notice's edge, so what opens looks like what the icon said. */
+.disclosure-panel.warning {
+  padding-left: 8px;
+  border-left: 2px solid var(--warning);
+}
+
+.disclosure-panel p {
+  margin: 0 0 4px;
+}
+
+/* A count or a heading on the left, the actions that belong to it on the right. */
+.heading-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Install and its further choices read as one button: no gap, no rounding where they meet. */
+.split-button {
+  display: inline-flex;
+}
+
+.split-button > button:first-child {
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split-button > .split-more {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  margin: 0;
+  padding: 2px 4px;
+  border-left: 1px solid
+    var(
+      --vscode-button-separator,
+      color-mix(in srgb, var(--vscode-button-foreground) 40%, transparent)
+    );
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.description {
+  margin: 0 0 8px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.metadata {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dependency-list li,
+.vulnerability-list li {
+  padding: 1px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 260px) {
+  .toolbar-row.filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.verified-mark {
+  display: inline-flex;
+  flex: none;
+  margin-left: 4px;
+  vertical-align: text-bottom;
+  color: var(--vscode-extensionIcon-verifiedForeground, var(--vscode-textLink-foreground));
+}

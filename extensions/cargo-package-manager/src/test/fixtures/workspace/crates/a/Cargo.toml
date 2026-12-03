@@ -1,0 +1,12 @@
+[package]
+name = "a"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde.workspace = true
+logger = { package = "log", version = "0.4" }
+c = { path = "../../tools/c" }
+
+[target.'cfg(windows)'.dependencies]
+serde = { workspace = true }

@@ -1,0 +1,9 @@
+{
+  "name": "sandbox-conflict-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Holds lockfiles for npm and Yarn and no packageManager field, so its package manager is ambiguous and writes are blocked.",
+  "dependencies": {
+    "dayjs": "^1.11.10"
+  }
+}

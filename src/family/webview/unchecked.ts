@@ -1,0 +1,55 @@
+import { formatCount } from '../text';
+
+export function distinct(values: readonly (string | undefined)[]): string[] {
+  return [...new Set(values.filter((value): value is string => value !== undefined))];
+}
+
+/** A package some declaration of which could not be checked, with where and why. */
+export interface UncheckedPackage {
+  /** Another declaration of it, in the projects in view, was checked. */
+  readonly checkedSomewhere: boolean;
+  readonly gaps: readonly { readonly project: string; readonly reason: string }[];
+  readonly name: string;
+}
+
+/**
+ * What the Updates and Vulnerable tabs say was not checked. A package is checked declaration by
+ * declaration, so one can be found vulnerable where it is pinned and be unchecked where it is a
+ * range with no lock: it is then said to be checked in some projects and not in others, with the
+ * projects, and never just "not checked" above a list that shows what was found for it.
+ */
+export function uncheckedNotices(
+  packages: readonly UncheckedPackage[],
+  about: 'updates' | 'vulnerabilities',
+): string[] {
+  const nowhere = packages.filter((entry) => !entry.checkedSomewhere);
+  const partly = packages.filter((entry) => entry.checkedSomewhere);
+  const notices: string[] = [];
+
+  if (nowhere.length > 0) {
+    notices.push(
+      `${formatCount(nowhere.length, 'package was', 'packages were')} not checked for ${about}: ${nowhere.map((entry) => entry.name).join(', ')}. ${why(nowhere)}`,
+    );
+  }
+
+  if (partly.length > 0) {
+    const where = partly
+      .map(
+        (entry) => `${entry.name} in ${distinct(entry.gaps.map((gap) => gap.project)).join(', ')}`,
+      )
+      .join('; ');
+
+    notices.push(
+      `${formatCount(partly.length, 'package was', 'packages were')} checked for ${about} in some projects and not in others. Not checked: ${where}. ${why(partly)}`,
+    );
+  }
+
+  return notices;
+}
+
+/** The one reason they share, as the host phrased it, or where each one's own is to be read. */
+function why(packages: readonly UncheckedPackage[]): string {
+  const reasons = distinct(packages.flatMap((entry) => entry.gaps.map((gap) => gap.reason)));
+
+  return reasons.length === 1 && reasons[0] ? reasons[0] : `Each one’s details say why.`;
+}

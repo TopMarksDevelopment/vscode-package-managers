@@ -1,0 +1,6 @@
+# What the application runs on.
+-r requirements/base.txt
+alpha==1.1.0
+Beta_Pkg[fast] >= 0.1.0 ; python_version >= "3.9"  # with a marker
+delta==1.0.0 \
+    --hash=sha256:0000000000000000000000000000000000000000000000000000000000000000

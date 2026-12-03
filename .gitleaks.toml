@@ -1,0 +1,27 @@
+# The secret scan's configuration: gitleaks's own rules, every one of them on, and an allowlist for
+# the fake credentials the tests plant on purpose. CI scans each pushed commit with it, and Publish
+# the tree it packages (docs/standards/testing.md, "What CI runs, and where").
+#
+# An entry here must be as narrow as it can be and say why it is safe. Never turn a rule off or
+# allow a whole folder: a real secret pasted into a test would then pass. A finding that is a real
+# secret is not allowed here; it is revoked, and the history that holds it is rewritten.
+
+[extend]
+useDefault = true
+
+# The leak tests of every manager plant a fake token or password and check that it never reaches a
+# notification, the webview, a log or an address. Each fake says what it is in its value: `PLANTED`,
+# `S3CR3T` or `hunter2`. Allowed only when both hold: the file is a test (under a `test` folder of an
+# extension or of `src/family`), and the value carries one of those words. A real secret in a test
+# file, or a planted word outside the tests, is still reported.
+#
+# Tied to the one rule they trip, generic-api-key. gitleaks 8.30.1 ignores `condition` on an entry
+# that names no rule, and then allows anything under the path, so `targetRules` is what makes the
+# AND hold. Checked by scanning an unmarked high-entropy value under a test folder: it is reported.
+[[allowlists]]
+description = "Fake credentials planted by the tests, which name themselves as planted"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^(?:extensions/[a-z-]+/src|src/family)/test/''']
+regexTarget = "secret"
+regexes = ['''(?i)planted|s3cr3t|hunter2''']

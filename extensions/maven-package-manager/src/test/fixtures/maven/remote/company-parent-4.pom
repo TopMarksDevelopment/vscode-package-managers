@@ -1,0 +1,17 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.example.remote</groupId>
+  <artifactId>company-parent</artifactId>
+  <version>4</version>
+  <packaging>pom</packaging>
+  <properties>
+    <zeta.version>1.0-company</zeta.version>
+    <eta.version>1.0-company</eta.version>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.example.lib</groupId><artifactId>zeta</artifactId><version>${zeta.version}</version></dependency>
+      <dependency><groupId>org.example.lib</groupId><artifactId>eta</artifactId><version>${eta.version}</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>

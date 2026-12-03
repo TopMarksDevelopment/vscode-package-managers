@@ -1,0 +1,430 @@
+{
+  "order": [
+    ["0.0.0", "0"],
+    ["0.9"],
+    ["1.0.dev0"],
+    ["1.0.dev1"],
+    ["1.0.dev3"],
+    ["1.0.dev456"],
+    ["1.0a0"],
+    ["1.0a1"],
+    ["1.0a2.dev456"],
+    ["1.0a12"],
+    ["1.0b1.dev456"],
+    ["1.0b2"],
+    ["1.0b2.post345.dev456"],
+    ["1.0b2.post345"],
+    ["1.0rc1.dev456"],
+    ["1.0rc1"],
+    ["1.0rc3"],
+    ["1.0rc4"],
+    ["1.0rc5"],
+    ["1.0", "1.0.0", "1.0.0.0.0", "1"],
+    ["1.0+abc"],
+    ["1.0+abc.5"],
+    ["1.0+abc.7"],
+    ["1.0+local.label"],
+    ["1.0+ubuntu.1"],
+    ["1.0+5"],
+    ["1.0.post0"],
+    ["1.0.post1"],
+    ["1.0.post2"],
+    ["1.0.post4"],
+    ["1.0.post5"],
+    ["1.0.post456.dev34"],
+    ["1.0.post456"],
+    ["1.1.dev1"],
+    ["1.1"],
+    ["1.2.3"],
+    ["1.9"],
+    ["1.10"],
+    ["2.0"],
+    ["2.0.1"],
+    ["2.5"],
+    ["2012.4"],
+    ["20240102030405"],
+    ["1!0.5"],
+    ["1!1.0"]
+  ],
+  "packaging": "26.2",
+  "versions": [
+    {
+      "text": "1.0",
+      "normalized": "1.0",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.0",
+      "normalized": "1.0.0",
+      "prerelease": false
+    },
+    {
+      "text": "1",
+      "normalized": "1",
+      "prerelease": false
+    },
+    {
+      "text": "0.9",
+      "normalized": "0.9",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.dev0",
+      "normalized": "1.0.dev0",
+      "prerelease": true
+    },
+    {
+      "text": "1.0.dev456",
+      "normalized": "1.0.dev456",
+      "prerelease": true
+    },
+    {
+      "text": "1.0a1",
+      "normalized": "1.0a1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0a2.dev456",
+      "normalized": "1.0a2.dev456",
+      "prerelease": true
+    },
+    {
+      "text": "1.0a12",
+      "normalized": "1.0a12",
+      "prerelease": true
+    },
+    {
+      "text": "1.0b1.dev456",
+      "normalized": "1.0b1.dev456",
+      "prerelease": true
+    },
+    {
+      "text": "1.0b2",
+      "normalized": "1.0b2",
+      "prerelease": true
+    },
+    {
+      "text": "1.0b2.post345.dev456",
+      "normalized": "1.0b2.post345.dev456",
+      "prerelease": true
+    },
+    {
+      "text": "1.0b2.post345",
+      "normalized": "1.0b2.post345",
+      "prerelease": true
+    },
+    {
+      "text": "1.0rc1.dev456",
+      "normalized": "1.0rc1.dev456",
+      "prerelease": true
+    },
+    {
+      "text": "1.0rc1",
+      "normalized": "1.0rc1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0+abc.5",
+      "normalized": "1.0+abc.5",
+      "prerelease": false
+    },
+    {
+      "text": "1.0+abc.7",
+      "normalized": "1.0+abc.7",
+      "prerelease": false
+    },
+    {
+      "text": "1.0+5",
+      "normalized": "1.0+5",
+      "prerelease": false
+    },
+    {
+      "text": "1.0+abc",
+      "normalized": "1.0+abc",
+      "prerelease": false
+    },
+    {
+      "text": "1.0+ubuntu-1",
+      "normalized": "1.0+ubuntu.1",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.post456.dev34",
+      "normalized": "1.0.post456.dev34",
+      "prerelease": true
+    },
+    {
+      "text": "1.0.post456",
+      "normalized": "1.0.post456",
+      "prerelease": false
+    },
+    {
+      "text": "1.1.dev1",
+      "normalized": "1.1.dev1",
+      "prerelease": true
+    },
+    {
+      "text": "1.1",
+      "normalized": "1.1",
+      "prerelease": false
+    },
+    {
+      "text": "1.10",
+      "normalized": "1.10",
+      "prerelease": false
+    },
+    {
+      "text": "1.9",
+      "normalized": "1.9",
+      "prerelease": false
+    },
+    {
+      "text": "2.0",
+      "normalized": "2.0",
+      "prerelease": false
+    },
+    {
+      "text": "2.0.1",
+      "normalized": "2.0.1",
+      "prerelease": false
+    },
+    {
+      "text": "1!0.5",
+      "normalized": "1!0.5",
+      "prerelease": false
+    },
+    {
+      "text": "1!1.0",
+      "normalized": "1!1.0",
+      "prerelease": false
+    },
+    {
+      "text": "2012.4",
+      "normalized": "2012.4",
+      "prerelease": false
+    },
+    {
+      "text": "20240102030405",
+      "normalized": "20240102030405",
+      "prerelease": false
+    },
+    {
+      "text": "v1.0",
+      "normalized": "1.0",
+      "prerelease": false
+    },
+    {
+      "text": "V2.5",
+      "normalized": "2.5",
+      "prerelease": false
+    },
+    {
+      "text": "1.0-RC1",
+      "normalized": "1.0rc1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0.RC.1",
+      "normalized": "1.0rc1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0-alpha",
+      "normalized": "1.0a0",
+      "prerelease": true
+    },
+    {
+      "text": "1.0alpha1",
+      "normalized": "1.0a1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0-beta.2",
+      "normalized": "1.0b2",
+      "prerelease": true
+    },
+    {
+      "text": "1.0c3",
+      "normalized": "1.0rc3",
+      "prerelease": true
+    },
+    {
+      "text": "1.0-pre4",
+      "normalized": "1.0rc4",
+      "prerelease": true
+    },
+    {
+      "text": "1.0preview5",
+      "normalized": "1.0rc5",
+      "prerelease": true
+    },
+    {
+      "text": "1.0-1",
+      "normalized": "1.0.post1",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.post",
+      "normalized": "1.0.post0",
+      "prerelease": false
+    },
+    {
+      "text": "1.0-post2",
+      "normalized": "1.0.post2",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.r4",
+      "normalized": "1.0.post4",
+      "prerelease": false
+    },
+    {
+      "text": "1.0-rev5",
+      "normalized": "1.0.post5",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.DEV",
+      "normalized": "1.0.dev0",
+      "prerelease": true
+    },
+    {
+      "text": "1.0_dev_3",
+      "normalized": "1.0.dev3",
+      "prerelease": true
+    },
+    {
+      "text": "  1.2.3  ",
+      "normalized": "1.2.3",
+      "prerelease": false
+    },
+    {
+      "text": "1.0.0.0.0",
+      "normalized": "1.0.0.0.0",
+      "prerelease": false
+    },
+    {
+      "text": "0",
+      "normalized": "0",
+      "prerelease": false
+    },
+    {
+      "text": "0.0.0",
+      "normalized": "0.0.0",
+      "prerelease": false
+    },
+    {
+      "text": "1.0a",
+      "normalized": "1.0a0",
+      "prerelease": true
+    },
+    {
+      "text": "1.0.a.1",
+      "normalized": "1.0a1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0post1",
+      "normalized": "1.0.post1",
+      "prerelease": false
+    },
+    {
+      "text": "1.0dev1",
+      "normalized": "1.0.dev1",
+      "prerelease": true
+    },
+    {
+      "text": "1.0+LOCAL_Label",
+      "normalized": "1.0+local.label",
+      "prerelease": false
+    },
+    {
+      "text": "",
+      "invalid": true
+    },
+    {
+      "text": " ",
+      "invalid": true
+    },
+    {
+      "text": "abc",
+      "invalid": true
+    },
+    {
+      "text": "1.0-",
+      "invalid": true
+    },
+    {
+      "text": "1.0.x",
+      "invalid": true
+    },
+    {
+      "text": "1..0",
+      "invalid": true
+    },
+    {
+      "text": "1.0+",
+      "invalid": true
+    },
+    {
+      "text": "1.0+a+b",
+      "invalid": true
+    },
+    {
+      "text": ".1",
+      "invalid": true
+    },
+    {
+      "text": "1.",
+      "invalid": true
+    },
+    {
+      "text": "1.0 2.0",
+      "invalid": true
+    },
+    {
+      "text": "1.0a1b2",
+      "invalid": true
+    },
+    {
+      "text": "-1.0",
+      "invalid": true
+    },
+    {
+      "text": "1.0-rc1-rc2",
+      "invalid": true
+    },
+    {
+      "text": "!1.0",
+      "invalid": true
+    },
+    {
+      "text": "1!",
+      "invalid": true
+    },
+    {
+      "text": "latest",
+      "invalid": true
+    },
+    {
+      "text": "1.0.*",
+      "invalid": true
+    },
+    {
+      "text": ">=1.0",
+      "invalid": true
+    },
+    {
+      "text": "1,0",
+      "invalid": true
+    },
+    {
+      "text": "1.0;",
+      "invalid": true
+    },
+    {
+      "text": "٣.٠",
+      "invalid": true
+    }
+  ]
+}

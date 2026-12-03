@@ -1,0 +1,1 @@
+not found: example.test/does-not-exist@latest: unrecognized import path "example.test/does-not-exist": https fetch: Get "https://example.test/does-not-exist?go-get=1": dial tcp: lookup example.test on 8.8.8.8:53: no such host

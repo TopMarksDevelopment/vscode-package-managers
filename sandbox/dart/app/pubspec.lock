@@ -1,0 +1,29 @@
+# Written by hand, with the checksums pub.dev gives, to keep `dio` on a retracted version and `http`
+# on one with an advisory, which pub would not choose today. See sandbox/README.md.
+packages:
+  dio:
+    dependency: "direct main"
+    description:
+      name: dio
+      sha256: "50fec96118958b97c727d0d8f67255d3683f16cc1f90d9bc917b5d4fe3abeca9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.4.2"
+  http:
+    dependency: "direct main"
+    description:
+      name: http
+      sha256: "0a48a4e44ec1b6a52eb93b12d129f5b74ee6dbb27703439c965f1bd86f7be59f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.13.0"
+  pedantic:
+    dependency: "direct dev"
+    description:
+      name: pedantic
+      sha256: "8f6460c77a98ad2807cd3b98c67096db4286f56166852d0ce5951bb600a63594"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.11.0"
+sdks:
+  dart: ">=3.4.0 <4.0.0"

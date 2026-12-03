@@ -1,0 +1,10 @@
+name: sandbox_core
+description: A member of the workspace that shares the root's one pubspec.lock.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  http: ^1.2.0

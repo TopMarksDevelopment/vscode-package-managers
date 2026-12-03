@@ -1,0 +1,10 @@
+{
+  "MD013": false,
+  "MD024": {
+    "siblings_only": true,
+  },
+  // The suite README sizes each extension's icon in its table.
+  "MD033": {
+    "allowed_elements": ["img"],
+  },
+}

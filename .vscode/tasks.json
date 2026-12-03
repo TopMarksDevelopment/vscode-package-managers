@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "compile",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "type": "npm",
+      "script": "watch",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "rollup",
+        "pattern": {
+          "regexp": "^(?!)$",
+          "message": 0
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "rollup v\d",
+          "endsPattern": "waiting for changes\.\.\."
+        }
+      }
+    },
+    {
+      "type": "npm",
+      "script": "package",
+      "problemMatcher": []
+    }
+  ]
+}

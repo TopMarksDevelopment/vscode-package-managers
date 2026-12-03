@@ -1,0 +1,23 @@
+[project]
+name = "poetry-app"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["alpha (>=1.0,<2)", "beta-pkg (==0.1.0)"]
+
+[project.optional-dependencies]
+speed = ["delta (>=1.0)"]
+
+[dependency-groups]
+dev = ["alpha (>=1.0)"]
+
+[tool.poetry]
+package-mode = false
+
+[[tool.poetry.source]]
+name = "scratch"
+url = "http://127.0.0.1:18700/simple/"
+priority = "primary"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,145 @@
+version = 1
+revision = 3
+requires-python = ">=3.9"
+resolution-markers = [
+    "python_full_version >= '3.11'",
+    "python_full_version < '3.11'",
+]
+
+[manifest]
+members = [
+    "core",
+    "root-app",
+    "tools",
+]
+
+[[package]]
+name = "alpha"
+version = "1.1.0"
+source = { registry = "http://127.0.0.1:18700/simple/" }
+wheels = [
+    { url = "http://127.0.0.1:18700/files/alpha-1.1.0-py3-none-any.whl", hash = "sha256:46432ce78efe94bc308478523568152b4421bffe4baeecdb8d83534481a1b521" },
+]
+
+[[package]]
+name = "beta-pkg"
+version = "0.1.0"
+source = { registry = "http://127.0.0.1:18700/simple/" }
+wheels = [
+    { url = "http://127.0.0.1:18700/files/beta_pkg-0.1.0-py3-none-any.whl", hash = "sha256:ed2a989a6612c4de8153239b7b52370fa56f4530d2c52f2d882b4ee55be1e7bf" },
+]
+
+[[package]]
+name = "core"
+version = "0.2.0"
+source = { editable = "packages/core" }
+dependencies = [
+    { name = "beta-pkg" },
+    { name = "delta" },
+]
+
+[package.optional-dependencies]
+speed = [
+    { name = "alpha" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "alpha" },
+    { name = "delta" },
+]
+lint = [
+    { name = "alpha" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alpha", marker = "extra == 'speed'", specifier = "==1.1.0" },
+    { name = "beta-pkg", extras = ["fast"], specifier = "==0.1.0" },
+    { name = "delta", marker = "python_full_version >= '3.9'", specifier = ">=1.0" },
+]
+provides-extras = ["speed"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "alpha" },
+    { name = "delta" },
+]
+lint = [{ name = "alpha" }]
+
+[[package]]
+name = "delta"
+version = "1.0.0"
+source = { registry = "http://127.0.0.1:18700/simple/" }
+wheels = [
+    { url = "http://127.0.0.1:18700/files/delta-1.0.0-py3-none-any.whl", hash = "sha256:ec94c737eb53d90773175919564ebbf2c61789c1f74b4e5ff93a6680f6ad16d1" },
+]
+
+[[package]]
+name = "forked"
+version = "1.0.0"
+source = { registry = "http://127.0.0.1:18700/simple/" }
+resolution-markers = [
+    "python_full_version < '3.11'",
+]
+wheels = [
+    { url = "http://127.0.0.1:18700/files/forked-1.0.0-py3-none-any.whl", hash = "sha256:590e88a64c8bc60eeb72660b1c1b1d1e22ba2abfe8043cbc63fdf24df820b6c9" },
+]
+
+[[package]]
+name = "forked"
+version = "2.0.0"
+source = { registry = "http://127.0.0.1:18700/simple/" }
+resolution-markers = [
+    "python_full_version >= '3.11'",
+]
+wheels = [
+    { url = "http://127.0.0.1:18700/files/forked-2.0.0-py3-none-any.whl", hash = "sha256:c52d8f48965d775e66918bd1ccd80c55a3e558a44d47fbe6b847b149d5200cb4" },
+]
+
+[[package]]
+name = "root-app"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "alpha" },
+    { name = "core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alpha", specifier = ">=1.0,<2" },
+    { name = "core", editable = "packages/core" },
+]
+
+[[package]]
+name = "tools"
+version = "0.3.0"
+source = { virtual = "packages/tools" }
+dependencies = [
+    { name = "forked", version = "1.0.0", source = { registry = "http://127.0.0.1:18700/simple/" }, marker = "python_full_version < '3.11'" },
+    { name = "forked", version = "2.0.0", source = { registry = "http://127.0.0.1:18700/simple/" }, marker = "python_full_version >= '3.11'" },
+    { name = "vendored" },
+    { name = "wheelfile" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "forked", marker = "python_full_version < '3.11'", specifier = ">=1.0" },
+    { name = "forked", marker = "python_full_version >= '3.11'", specifier = ">=2" },
+    { name = "vendored", directory = "packages/tools/vendored" },
+    { name = "wheelfile", url = "http://127.0.0.1:18700/files/wheelfile-1.0.0-py3-none-any.whl" },
+]
+
+[[package]]
+name = "vendored"
+version = "0.0.1"
+source = { directory = "packages/tools/vendored" }
+
+[[package]]
+name = "wheelfile"
+version = "1.0.0"
+source = { url = "http://127.0.0.1:18700/files/wheelfile-1.0.0-py3-none-any.whl" }
+wheels = [
+    { url = "http://127.0.0.1:18700/files/wheelfile-1.0.0-py3-none-any.whl", hash = "sha256:205eb3a397e13dc009db0e8456609e1b9fefbf1f7e74821656b01099e6394790" },
+]

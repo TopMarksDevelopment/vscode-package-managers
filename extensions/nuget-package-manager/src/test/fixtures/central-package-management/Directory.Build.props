@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <PollyVersion>8.4.0</PollyVersion>
+  </PropertyGroup>
+</Project>

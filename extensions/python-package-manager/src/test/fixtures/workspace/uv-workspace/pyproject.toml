@@ -1,0 +1,17 @@
+[project]
+name = "root-app"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["alpha>=1.0,<2", "core"]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+exclude = ["packages/skipped"]
+
+[tool.uv.sources]
+core = { workspace = true }
+
+[[tool.uv.index]]
+name = "scratch"
+url = "http://127.0.0.1:18700/simple/"
+default = true

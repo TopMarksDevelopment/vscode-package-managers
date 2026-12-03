@@ -1,0 +1,13 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.example.remote</groupId>
+  <artifactId>second-bom</artifactId>
+  <version>1.0</version>
+  <packaging>pom</packaging>
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.example.lib</groupId><artifactId>alpha</artifactId><version>7.7-second-bom</version></dependency>
+      <dependency><groupId>org.example.lib</groupId><artifactId>epsilon</artifactId><version>5.0-second-bom</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>

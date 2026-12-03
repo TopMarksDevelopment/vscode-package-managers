@@ -1,0 +1,158 @@
+{
+  "name": "top-marks-go-package-manager",
+  "displayName": "Top Marks Go Package Manager",
+  "description": "Browse the Go module requirements of every go.mod in a workspace, with the versions go.mod records, go.work workspaces and their members, and the module proxy your own Go configuration names.",
+  "version": "0.1.0",
+  "preview": true,
+  "license": "AGPL-3.0-only",
+  "publisher": "TopMarksDevelopment",
+  "author": {
+    "name": "Top Marks Development Limited",
+    "url": "https://github.com/TopMarksDevelopment"
+  },
+  "homepage": "https://github.com/TopMarksDevelopment/vscode-package-managers/tree/main/extensions/go-package-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers.git",
+    "directory": "extensions/go-package-manager"
+  },
+  "bugs": {
+    "url": "https://github.com/TopMarksDevelopment/vscode-package-managers/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/TopMarksDevelopment"
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0d6258",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.116.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "extensionDependencies": [
+    "TopMarksDevelopment.top-marks-package-managers"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Requirements are listed from go.mod, go.sum and go.work, and a module is looked up in the proxies your own Go configuration names (the environment and your go env file); nothing in the workspace can change those. Nothing is sent to the advisory database until the workspace is trusted. Until then the extension runs nothing, changes nothing and sends no credential: changing requirements runs Go, and a proxy's credential is sent, only in a trusted workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "go.mod, go.sum and go.work are read from the file system."
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "go",
+    "golang",
+    "go modules",
+    "go.mod",
+    "go.work",
+    "package manager",
+    "dependencies"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/go.mod"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Top Marks Go Package Manager",
+      "properties": {
+        "topMarksGoPackageManager.goPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The Go program used to change requirements: an absolute path, or the name of a command on the `PATH`. Leave empty to use `go`. Go 1.21 or newer is required. Every run sets `GOTOOLCHAIN=local`, so a `go` line in a project never makes Go download another Go. Only your own settings apply, so a workspace cannot choose which program runs."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "topMarksGoPackageManager.focus",
+        "title": "Focus Package Manager",
+        "category": "Top Marks Go Package Manager",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "topMarksGoPackageManager.showFilters",
+        "title": "Show Filters",
+        "category": "Top Marks Go Package Manager",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "topMarksGoPackageManager.hideFilters",
+        "title": "Hide Filters",
+        "category": "Top Marks Go Package Manager",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "topMarksGoPackageManager.refresh",
+        "title": "Refresh Packages",
+        "category": "Top Marks Go Package Manager",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "topMarksPackageManagers": [
+        {
+          "type": "webview",
+          "id": "topMarksGoPackageManager.packages",
+          "name": "Go Package Manager",
+          "contextualTitle": "Go Package Manager",
+          "icon": "view-icon.svg",
+          "when": "workspaceFolderCount > 0",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "topMarksGoPackageManager.showFilters",
+          "when": "view == topMarksGoPackageManager.packages && topMarksGoPackageManager.filtersAvailable && !topMarksGoPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksGoPackageManager.hideFilters",
+          "when": "view == topMarksGoPackageManager.packages && topMarksGoPackageManager.filtersAvailable && topMarksGoPackageManager.filtersShown",
+          "group": "navigation@0"
+        },
+        {
+          "command": "topMarksGoPackageManager.refresh",
+          "when": "view == topMarksGoPackageManager.packages",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "topMarksGoPackageManager.showFilters",
+          "when": "topMarksGoPackageManager.filtersAvailable && !topMarksGoPackageManager.filtersShown"
+        },
+        {
+          "command": "topMarksGoPackageManager.hideFilters",
+          "when": "topMarksGoPackageManager.filtersAvailable && topMarksGoPackageManager.filtersShown"
+        }
+      ]
+    }
+  },
+  "files": [
+    "CHANGELOG.md",
+    "icon.png",
+    "LICENSE",
+    "media/codicons/**",
+    "media/main.css",
+    "media/main.js",
+    "out/extension.js",
+    "README.md",
+    "view-icon.svg"
+  ]
+}

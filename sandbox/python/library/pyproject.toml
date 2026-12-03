@@ -1,0 +1,14 @@
+[tool.poetry]
+name = "sandbox-library"
+version = "0.1.0"
+description = "A Poetry project, in Poetry's own tables, for trying the Python manager by hand"
+authors = []
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.9"
+requests = "^2.25"
+urllib3 = "1.26.5"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^7.0"

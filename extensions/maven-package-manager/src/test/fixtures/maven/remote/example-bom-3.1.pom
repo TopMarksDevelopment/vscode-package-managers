@@ -1,0 +1,24 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.example.remote</groupId>
+    <artifactId>bom-parent</artifactId>
+    <version>1.0</version>
+    <relativePath/>
+  </parent>
+  <artifactId>example-bom</artifactId>
+  <version>3.1</version>
+  <packaging>pom</packaging>
+  <properties>
+    <beta.version>1.5</beta.version>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.example.lib</groupId><artifactId>alpha</artifactId><version>${alpha.version}</version></dependency>
+      <dependency><groupId>org.example.lib</groupId><artifactId>beta</artifactId><version>${beta.version}</version></dependency>
+      <dependency><groupId>org.example.lib</groupId><artifactId>gamma</artifactId><version>${shared.version}</version></dependency>
+      <dependency><groupId>org.example.lib</groupId><artifactId>delta</artifactId><version>1.0-from-bom</version></dependency>
+      <dependency><groupId>org.example.lib</groupId><artifactId>self</artifactId><version>${project.version}</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>

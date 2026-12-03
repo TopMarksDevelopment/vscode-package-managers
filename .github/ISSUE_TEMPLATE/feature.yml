@@ -1,0 +1,53 @@
+name: Feature request
+description: Propose a focused user-facing improvement
+title: 'feat: '
+labels:
+  - enhancement
+body:
+  - type: dropdown
+    id: package-manager
+    attributes:
+      label: Package manager extension
+      options:
+        - NuGet
+        - JavaScript (npm, pnpm or Yarn)
+        - Composer
+        - Cargo
+        - Go
+        - Python
+        - Maven
+        - Dart
+        - Shared family behavior
+        - Future manager
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What workflow is difficult today, and who is affected?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Describe observable behaviour rather than an implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: ecosystem
+    attributes:
+      label: Ecosystem considerations
+      description: Note registry, authentication, workspace, lockfile or centralized-version implications.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and discussions for this request.
+          required: true

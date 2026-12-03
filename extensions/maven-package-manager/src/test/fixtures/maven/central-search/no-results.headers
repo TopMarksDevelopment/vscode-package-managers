@@ -1,0 +1,19 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/2 200 
+content-type: application/json
+content-length: 442
+date: Thu, 19 Nov 2026 16:31:18 GMT
+x-query_string: q=zzqqxxnotapackage123456&core=&start=&rows=5&wt=json
+server: nginx
+x-request_uri: /solrsearch/select?q=zzqqxxnotapackage123456&rows=5&wt=json
+x-cache: Miss from cloudfront
+via: 1.1 6524e7806b1b97e0b69d619d4383ebb8.cloudfront.net (CloudFront)
+x-amz-cf-pop: ORD56-P17
+x-amz-cf-id: dDfospRdcXPqFwAIcoBD63euyZyffNMjG_nu_jSF3BrHMTYQw2Gt_g==
+x-xss-protection: 1; mode=block
+x-frame-options: SAMEORIGIN
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+strict-transport-security: max-age=31536000
+

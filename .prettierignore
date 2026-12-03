@@ -1,0 +1,30 @@
+.test-out/
+.vscode-test/
+dist/
+extensions/*/out/
+extensions/*/media/
+node_modules/
+package-lock.json
+*.vsix
+pnpm-lock.yaml
+# Bodies captured from crates.io, kept byte for byte (see the README beside them).
+extensions/cargo-package-manager/src/test/fixtures/crates-io/*.json
+extensions/cargo-package-manager/src/test/fixtures/osv/*.json
+extensions/go-package-manager/src/test/fixtures/proxy-golang-org/*.json
+extensions/go-package-manager/src/test/fixtures/osv/*.json
+# Bodies captured from PyPI and OSV, and locks written against PyPI, kept byte for byte.
+extensions/python-package-manager/src/test/fixtures/pypi/*
+!extensions/python-package-manager/src/test/fixtures/pypi/README.md
+extensions/python-package-manager/src/test/fixtures/osv/*.json
+extensions/python-package-manager/src/test/fixtures/workspace-pypi/*/*.lock
+# Bodies captured from pub.dev and OSV, kept byte for byte.
+extensions/dart-package-manager/src/test/fixtures/pubdev/*
+!extensions/dart-package-manager/src/test/fixtures/pubdev/README.md
+extensions/dart-package-manager/src/test/fixtures/osv/*.json
+# What Dart itself wrote or answered (pub_semver's answers, locks pub get wrote), kept as written.
+extensions/dart-package-manager/src/test/fixtures/dart/**
+!extensions/dart-package-manager/src/test/fixtures/dart/README.md
+# Bodies captured from Maven Central and OSV, and what Maven's own ComparableVersion answered.
+extensions/maven-package-manager/src/test/fixtures/maven/central-metadata/*.body
+extensions/maven-package-manager/src/test/fixtures/maven/osv/*.json
+extensions/maven-package-manager/src/test/fixtures/maven/version-order/comparable-version.json
