@@ -8,8 +8,12 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
-import { HoldStore } from '../../../../src/family/extension/holds';
-import { knownProjects } from '../../../../src/family/extension/knownProjects';
+import {
+  HoldStore,
+  type ShareGroup,
+  applyHold,
+  workspaceShareGroup,
+} from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -680,30 +684,20 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    const projects = knownProjects(this.projects, projectUris, (message) =>
-      this.dependencies.ui.showError(message),
-    );
-
-    if (!projects) {
-      return;
-    }
-
-    const refused = await this.holds.set(
-      projects.map((project) => project.uri),
-      id,
-      held,
-    );
-
-    if (refused) {
-      this.dependencies.ui.showError(refused);
-    }
-
+    await applyHold({
+      packages: this.installedPackages(),
+      projects: this.projects,
+      request: { held, id, projectUris },
+      showError: (message) => this.dependencies.ui.showError(message),
+      store: this.holds,
+    });
     await this.postState();
   }
 
   /** Members of a uv workspace share its uv.lock, so a hold covers them all. */
-  private readonly shareGroup = (projectUri: string): string =>
-    this.projects.find((project) => project.uri === projectUri)?.workspace?.uri ?? projectUri;
+  private get shareGroup(): ShareGroup {
+    return workspaceShareGroup(this.projects);
+  }
 
   /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
   private changeablePackages(): InstalledPackage[] {

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 
 import type { HoldStorage } from '../extension/holds';
-import { HOLDS_KEY, HoldStore, MAX_HOLDS } from '../extension/holds';
+import {
+  HOLDS_KEY,
+  HoldStore,
+  MAX_HOLDS,
+  applyHold,
+  workspaceShareGroup,
+} from '../extension/holds';
+import { STALE_PROJECT } from '../extension/knownProjects';
 
 function memory(initial?: unknown): HoldStorage & { readonly values: Map<string, unknown> } {
   const values = new Map<string, unknown>(initial === undefined ? [] : [[HOLDS_KEY, initial]]);
@@ -160,5 +167,132 @@ describe('HoldStore', () => {
       store.without(packages)[0]?.installs.map((install) => install.projectUri),
       [MEMBER_B, ALONE],
     );
+  });
+
+  it('refuses a name or project URI past its limit, or with a NUL, and stores nothing', async () => {
+    const storage = memory();
+    const store = new HoldStore(storage, lower);
+
+    for (const [uris, name] of [
+      [[WEB], 'x'.repeat(513)],
+      [[WEB], 'a\u0000b'],
+      [['file:///'.padEnd(4097, 'x')], 'Serilog'],
+      [['file:///a\u0000b'], 'Serilog'],
+      [[WEB], ''],
+    ] as const) {
+      assert.equal(await store.set(uris, name, true), 'That package cannot be held.');
+    }
+
+    assert.equal(storage.values.has(HOLDS_KEY), false);
+  });
+
+  it('puts stored names in canonical form again, and drops a stored NUL', () => {
+    const store = new HoldStore(
+      memory([
+        [WEB, 'Serilog'],
+        [WEB, 'SERILOG'],
+        [API, 'a\u0000b'],
+        ['file:///x\u0000y', 'Polly'],
+      ]),
+      lower,
+    );
+
+    assert.equal(store.isHeld(WEB, 'serilog'), true);
+    assert.equal(store.isHeld(API, 'a'), false);
+    assert.equal(store.isHeld('file:///x', 'Polly'), false);
+  });
+
+  it('at the limit, drops holds on projects or packages that are gone before refusing', async () => {
+    const full = Array.from({ length: MAX_HOLDS }, (_, index) => [WEB, `p${index}`]);
+    const storage = memory(full);
+    const store = new HoldStore(storage, lower);
+
+    assert.match((await store.set([API], 'Serilog', true)) ?? '', /At most 1,000/u);
+    assert.equal(await store.set([API], 'Serilog', true, (_uri, name) => name === 'p0'), undefined);
+    assert.equal(store.isHeld(API, 'Serilog'), true);
+    assert.equal(store.isHeld(WEB, 'p0'), false);
+    assert.equal(store.isHeld(WEB, 'p1'), true);
+  });
+
+  it('marks by a per-install share key across packages, as a Maven property shares', async () => {
+    const store = new HoldStore(memory(), (name) => name);
+    await store.set([WEB], 'guava', true);
+    const place = (id: string, install: { projectUri: string }): string =>
+      id.startsWith('guava') ? 'guava.version' : `${install.projectUri}|${id}`;
+    const marked = store.markBy(
+      [installed('guava', WEB, API), installed('guava-testlib', API), installed('slf4j', WEB)],
+      place,
+    );
+
+    assert.deepEqual(
+      marked.map((entry) => [entry.id, entry.installs.map((install) => install.held ?? false)]),
+      [
+        ['guava', ['here', 'shared']],
+        ['guava-testlib', ['shared']],
+        ['slf4j', [false]],
+      ],
+    );
+  });
+
+  it('groups the members of one workspace, and leaves a project of none alone', () => {
+    const group = workspaceShareGroup([
+      { uri: 'a', workspace: { uri: 'ws' } },
+      { uri: 'b', workspace: { uri: 'ws' } },
+      { uri: 'c' },
+    ]);
+
+    assert.deepEqual(['a', 'b', 'c', 'unknown'].map(group), ['ws', 'ws', 'c', 'unknown']);
+  });
+});
+
+describe('applyHold', () => {
+  const projects = [{ uri: WEB }, { uri: API }];
+  const packages = [installed('Serilog', WEB), installed('Polly', WEB, API)];
+
+  async function apply(
+    store: HoldStore,
+    request: { held: boolean; id: string; projectUris: string[] },
+  ): Promise<string[]> {
+    const errors: string[] = [];
+    await applyHold({ packages, projects, request, showError: (m) => errors.push(m), store });
+    return errors;
+  }
+
+  it('holds a listed package in known projects', async () => {
+    const store = new HoldStore(memory(), lower);
+
+    assert.deepEqual(await apply(store, { held: true, id: 'polly', projectUris: [WEB, API] }), []);
+    assert.equal(store.isHeld(API, 'Polly'), true);
+  });
+
+  it('refuses a project the host does not know, holding nothing', async () => {
+    const store = new HoldStore(memory(), lower);
+
+    assert.deepEqual(
+      await apply(store, { held: true, id: 'Polly', projectUris: [WEB, 'file:///gone'] }),
+      [STALE_PROJECT],
+    );
+    assert.equal(store.isHeld(WEB, 'Polly'), false);
+  });
+
+  it('refuses a new hold where the host does not list the package, but allows a release', async () => {
+    const storage = memory([[API, 'serilog']]);
+    const store = new HoldStore(storage, lower);
+
+    assert.match(
+      (await apply(store, { held: true, id: 'Serilog', projectUris: [API] }))[0] ?? '',
+      /not in that project any more/u,
+    );
+    assert.deepEqual(await apply(store, { held: false, id: 'Serilog', projectUris: [API] }), []);
+    assert.equal(store.isHeld(API, 'Serilog'), false);
+  });
+
+  it('at the limit, makes room by dropping holds on what the host no longer lists', async () => {
+    const full = Array.from({ length: MAX_HOLDS }, (_, index) => [API, `gone${index}`]);
+    const store = new HoldStore(memory(full), lower);
+
+    assert.deepEqual(await apply(store, { held: true, id: 'Serilog', projectUris: [WEB] }), []);
+    assert.equal(store.isHeld(WEB, 'Serilog'), true);
+    assert.equal(store.isHeld(API, 'gone0'), false);
   });
 });

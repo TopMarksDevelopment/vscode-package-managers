@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 
-import { HoldStore } from '../../../../src/family/extension/holds';
-import { knownProjects } from '../../../../src/family/extension/knownProjects';
+import { HoldStore, applyHold } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { createCoalescedPoster } from '../../../../src/family/extension/coalescedPoster';
 import {
@@ -341,24 +340,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    const projects = knownProjects(this.projects, projectUris, (message) =>
-      this.dependencies.ui.showError(message),
-    );
-
-    if (!projects) {
-      return;
-    }
-
-    const refused = await this.holds.set(
-      projects.map((project) => project.uri),
-      id,
-      held,
-    );
-
-    if (refused) {
-      this.dependencies.ui.showError(refused);
-    }
-
+    await applyHold({
+      packages: this.installedPackages(),
+      projects: this.projects,
+      request: { held, id, projectUris },
+      showError: (message) => this.dependencies.ui.showError(message),
+      store: this.holds,
+    });
     await this.postState();
   }
 
