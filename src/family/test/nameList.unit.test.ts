@@ -38,7 +38,18 @@ describe('long lists of names', () => {
     return container;
   };
 
-  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  /**
+   * Opens or closes a Show all and waits for its toggle event, which the page queues in a task of
+   * its own. Waiting on the event itself, not a timer, because jsdom 31 can queue it after a
+   * zero-delay timeout.
+   */
+  const setOpen = (details: HTMLDetailsElement, open: boolean): Promise<void> => {
+    const toggled = new Promise<void>((resolve) => {
+      details.addEventListener('toggle', () => resolve(), { once: true });
+    });
+    details.open = open;
+    return toggled;
+  };
 
   it('names every one when there are no more than five', () => {
     assert.equal(NAMES_SHOWN, 5);
@@ -91,16 +102,14 @@ describe('long lists of names', () => {
     const first = draw(20);
     const details = first.querySelector('details');
     assert.ok(details);
-    details.open = true;
-    await settle();
+    await setOpen(details, true);
 
     assert.equal(draw(20).querySelector('details')?.open, true);
     assert.equal(draw(20, 'another').querySelector('details')?.open, false);
 
     const again = draw(20).querySelector('details');
     assert.ok(again);
-    again.open = false;
-    await settle();
+    await setOpen(again, false);
 
     assert.equal(draw(20).querySelector('details')?.open, false);
   });
