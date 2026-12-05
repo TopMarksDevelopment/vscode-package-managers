@@ -485,6 +485,38 @@ suite('Top Marks NuGet Package Manager extension', function () {
         /Include="Fixture\.Tools" Version="1\.0\.0"/u,
       );
 
+      // From a Consolidate or Updates row's details, the install is that row's change: held.
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        origin: 'consolidate',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.1.0',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.0\.0"/u,
+      );
+      assert.match(harness.fakeUi.information.at(-1) ?? '', /is held in the chosen projects/u);
+
+      // A version chosen anywhere else is an explicit choice, which a hold does not stop.
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.1.0',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.1\.0"/u,
+      );
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+
       await harness.provider.receive({
         held: false,
         id: 'Fixture.Tools',

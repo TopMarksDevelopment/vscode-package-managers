@@ -717,8 +717,10 @@ describe('webview', () => {
     const install = buttonNamed('Update 4.2.0');
     assert.equal(install.disabled, false);
     install.click();
+    // Opened from Updates, so the install is the row's update, which a hold blocks.
     assert.deepEqual(lastPosted('installPackage'), {
       id: 'Serilog',
+      origin: 'updates',
       projectUris: [APP.uri],
       type: 'installPackage',
       version: '4.2.0',
@@ -813,6 +815,62 @@ describe('webview', () => {
     assert.equal(select?.value, '4.0.0');
     assert.equal(select?.selectedOptions[0]?.textContent, '4.0.0 (not listed by any source)');
     assert.ok(buttonNamed('Update 4.0.0'));
+  });
+
+  it('starts a held project unticked in a Consolidate row, and says the install is a consolidation', () => {
+    const app = createApp({ feedKey: '', projectFilter: '', query: '', tab: 'consolidate' });
+    const held = {
+      ...SERILOG,
+      consolidationVersion: '4.0.0',
+      installs: SERILOG.installs.map((install) =>
+        install.projectUri === WORKER.uri ? { ...install, held: 'here' as const } : install,
+      ),
+    };
+    app.handleMessage({ state: state({ packages: [POLLY, held] }), type: 'state' });
+    root.querySelector<HTMLButtonElement>('.row-main')?.click();
+    app.handleMessage({
+      details: DETAILS,
+      requestId: lastPosted('loadPackageDetails').requestId,
+      type: 'packageDetails',
+    });
+
+    assert.deepEqual(
+      [...root.querySelectorAll<HTMLInputElement>('.project-choice input[type="checkbox"]')].map(
+        (box) => box.checked,
+      ),
+      [true, false],
+    );
+
+    buttonNamed('Update 4.0.0').click();
+    const install = lastPosted('installPackage');
+    assert.equal(install.origin, 'consolidate');
+    assert.deepEqual(install.projectUris, [APP.uri]);
+  });
+
+  it('sends no origin for an install from Browse, which a hold does not block', () => {
+    const app = createApp({ feedKey: '', projectFilter: '', query: '', tab: 'browse' });
+    app.handleMessage({ state: state(), type: 'state' });
+    app.handleMessage({
+      append: false,
+      errors: [],
+      hasMore: false,
+      requestId: lastPosted('search').requestId,
+      results: [{ feedName: 'nuget.org', id: 'Serilog', installedVersions: [], version: '4.2.0' }],
+      type: 'searchResults',
+    });
+    root.querySelector<HTMLButtonElement>('.row-main')?.click();
+    app.handleMessage({
+      details: DETAILS,
+      requestId: lastPosted('loadPackageDetails').requestId,
+      type: 'packageDetails',
+    });
+    const action = [...root.querySelectorAll<HTMLButtonElement>('.details button')].find(
+      (button) => /^(Install|Update) /u.test(button.textContent ?? '') && !button.disabled,
+    );
+    assert.ok(action);
+    action.click();
+
+    assert.equal(lastPosted('installPackage').origin, undefined);
   });
 
   it('keeps project checkbox selections across state updates and requests other versions', () => {

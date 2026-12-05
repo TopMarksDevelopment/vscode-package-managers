@@ -7,6 +7,7 @@ import type {
 } from '../../shared/messages';
 import { isWebviewToExtensionMessage } from '../../shared/messages';
 import type {
+  InstalledPackage,
   NugetSource,
   PackageManagerState,
   ProjectSummary,
@@ -15,7 +16,12 @@ import type {
 import { createCoalescedPoster } from '../../../../../src/family/extension/coalescedPoster';
 import { readsAsOption } from '../../../../../src/family/extension/arguments';
 import { knownProjects } from '../../../../../src/family/extension/knownProjects';
-import { HoldStore } from '../../../../../src/family/extension/holds';
+import {
+  HoldStore,
+  type ShareGroup,
+  applyHold,
+  projectShareGroup,
+} from '../../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../../src/family/extension/sourcePlace';
 import {
   NO_FILTERS_BUTTON,
@@ -394,7 +400,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'addSource':
         return this.promptToAddSource();
       case 'installPackage':
-        return this.install(message.id, message.version, message.projectUris);
+        return this.install(message.id, message.version, message.projectUris, message.origin);
       case 'loadPackageDetails':
         return this.loadDetails(message.requestId, message.id, message.version);
       case 'openFile':
@@ -439,10 +445,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       feeds: this.dependencies.feeds.summaries,
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: this.holds.mark(
-        buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
-        this.shareGroup,
-      ),
+      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
       projects: this.projects,
       sources: this.sources.map(describeNugetSource),
       status: this.status,
@@ -779,18 +782,34 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
   }
 
+  /**
+   * Installs a version in the chosen projects. From the details of an Updates or Consolidate row
+   * (`origin`), that is the row's update or consolidation, which a hold blocks, so held projects
+   * are left out; from Browse or a version the user picked elsewhere, it is an explicit choice.
+   */
   private async install(
     id: string,
     version: string,
     projectUris: readonly string[],
+    origin: 'consolidate' | 'updates' | undefined,
   ): Promise<void> {
     if (!this.assertCanWrite()) {
       return;
     }
 
-    const projectLocations = this.knownProjectLocations(projectUris);
+    const known = this.knownProjectLocations(projectUris);
 
-    if (!projectLocations) {
+    if (!known) {
+      return;
+    }
+
+    const held = origin ? this.heldProjectUris(id) : new Set<string>();
+    const projectLocations = known.filter((uri) => !held.has(uri));
+
+    if (projectLocations.length === 0) {
+      this.dependencies.ui.showInformation(
+        `${id} is held in the chosen projects, so it is left as it is.`,
+      );
       return;
     }
 
@@ -835,28 +854,38 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * changes, so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    const projectLocations = this.knownProjectLocations(projectUris);
-
-    if (!projectLocations) {
-      return;
-    }
-
-    const refused = await this.holds.set(projectLocations, id, held);
-
-    if (refused) {
-      this.dependencies.ui.showError(refused);
-    }
-
+    await applyHold({
+      packages: this.installedPackages(),
+      projects: this.projects,
+      request: { held, id, projectUris },
+      showError: (message) => this.dependencies.ui.showError(message),
+      store: this.holds,
+    });
     await this.postState();
+  }
+
+  /** The projects a package is held in, here or through a shared Directory.Packages.props. */
+  private heldProjectUris(id: string): Set<string> {
+    const entry = this.holds
+      .mark(this.installedPackages(), this.shareGroup)
+      .find((candidate) => candidate.id.toLowerCase() === id.toLowerCase());
+
+    return new Set(
+      entry?.installs.filter((install) => install.held).map((install) => install.projectUri),
+    );
+  }
+
+  private installedPackages(): InstalledPackage[] {
+    return buildInstalledPackages(this.projects, this.lookups, this.includePrerelease);
   }
 
   /**
    * Projects whose versions come from one Directory.Packages.props change together when it is
    * edited, so a hold in one covers them all.
    */
-  private readonly shareGroup = (projectUri: string): string =>
-    this.projects.find((project) => project.uri === projectUri)?.centralPackagesFile?.uri ??
-    projectUri;
+  private get shareGroup(): ShareGroup {
+    return projectShareGroup(this.projects, (project) => project.centralPackagesFile?.uri);
+  }
 
   private async updatePackages(
     ids: readonly string[],
@@ -874,10 +903,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     const operations = planUpdateOperations({
       ids,
-      packages: this.holds.without(
-        buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
-        this.shareGroup,
-      ),
+      packages: this.holds.without(this.installedPackages(), this.shareGroup),
       projectLocations,
     });
 

@@ -113,6 +113,11 @@ export class PackageManagerApp {
   private search: SearchState | undefined;
   private readonly searchAfterPause = createDebouncer();
   private selection = new Set<string>();
+  /**
+   * Set while the details are a row's update or consolidation, opened from Updates or Consolidate:
+   * held projects start unticked and the install says so, so the host leaves them as they are.
+   */
+  private detailsOrigin: 'consolidate' | 'updates' | undefined;
   /** The packages chosen on Updates; checked against the list each time it is drawn. */
   private chosenUpdates = new Set<string>();
   private state: PackageManagerState | undefined;
@@ -633,6 +638,7 @@ export class PackageManagerApp {
             projectUris,
             type: 'installPackage',
             version: details.version,
+            ...(this.detailsOrigin ? { origin: this.detailsOrigin } : {}),
           }),
         openFile: (uri) => this.host.post({ type: 'openFile', uri }),
         openPackage: (id) => this.choosePackage(id, 'browse'),
@@ -714,12 +720,18 @@ export class PackageManagerApp {
     const installed = this.state?.packages.find(
       (installedPackage) => installedPackage.id.toLowerCase() === id.toLowerCase(),
     );
+    this.detailsOrigin = origin === 'consolidate' || origin === 'updates' ? origin : undefined;
     const scoped = installed ? this.scopedInstalls(installed) : [];
-    this.selection = initialProjectSelection(
-      scoped.map((install) => install.projectUri),
-      this.ui.projectFilter,
-      this.state?.projects ?? [],
-    );
+    const free = scoped.filter((install) => !(this.detailsOrigin && install.held));
+    // Every chosen install held: nothing starts ticked, rather than the picked project.
+    this.selection =
+      free.length === 0 && scoped.length > 0
+        ? new Set()
+        : initialProjectSelection(
+            free.map((install) => install.projectUri),
+            this.ui.projectFilter,
+            this.state?.projects ?? [],
+          );
     const version =
       origin === 'updates' || origin === 'vulnerable'
         ? scoped.find((install) => install.updateVersion)?.updateVersion

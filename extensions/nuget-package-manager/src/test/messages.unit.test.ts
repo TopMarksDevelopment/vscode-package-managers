@@ -38,6 +38,13 @@ describe('isWebviewToExtensionMessage', () => {
       { id: 'Serilog', projectUris: ['file:///App.csproj'], type: 'uninstallPackage' },
       { ids: ['Serilog', 'Polly'], projectUris: ['file:///App.csproj'], type: 'updatePackages' },
       { held: true, id: 'Serilog', projectUris: ['file:///App.csproj'], type: 'setHold' },
+      {
+        id: 'Serilog',
+        origin: 'consolidate',
+        projectUris: ['file:///App.csproj'],
+        type: 'installPackage',
+        version: '4.2.0',
+      },
     ];
 
     for (const message of valid) {
@@ -79,6 +86,20 @@ describe('isWebviewToExtensionMessage', () => {
       { held: 'yes', id: 'Serilog', projectUris: ['file:///App.csproj'], type: 'setHold' },
       { held: true, id: 'Serilog;Polly', projectUris: ['file:///App.csproj'], type: 'setHold' },
       { held: true, id: 'Serilog', projectUris: [], type: 'setHold' },
+      {
+        extra: 1,
+        held: true,
+        id: 'Serilog',
+        projectUris: ['file:///App.csproj'],
+        type: 'setHold',
+      },
+      {
+        id: 'Serilog',
+        origin: 'browse',
+        projectUris: ['file:///App.csproj'],
+        type: 'installPackage',
+        version: '4.2.0',
+      },
       { includePrerelease: 'yes', type: 'setIncludePrerelease' },
       { available: 1, shown: false, type: 'filtersState' },
       { available: true, type: 'filtersState' },
