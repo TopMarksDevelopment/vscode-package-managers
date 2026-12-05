@@ -320,6 +320,35 @@ describe('webview', () => {
     assert.equal(root.querySelector<HTMLButtonElement>('.package-row .row-action')?.disabled, true);
   });
 
+  it('gives choosable rows a tick box, and sends the chosen ones with Update selected', () => {
+    const app = createApp({ feedKey: '', projectFilter: '', query: '', tab: 'updates' });
+    app.handleMessage({ state: state(), type: 'state' });
+
+    const box = root.querySelector<HTMLInputElement>('[data-key="select:Serilog"]');
+    assert.equal(box?.getAttribute('aria-label'), 'Select Serilog');
+    box?.click();
+    buttonNamed('Update selected (1)').click();
+    assert.deepEqual(lastPosted('updatePackages'), {
+      ids: ['Serilog'],
+      projectUris: [APP.uri, WORKER.uri],
+      type: 'updatePackages',
+    });
+  });
+
+  it('marks a held package, with no tick box and its Update disabled, saying why', () => {
+    const held = {
+      ...SERILOG,
+      installs: SERILOG.installs.map((install) => ({ ...install, held: 'here' as const })),
+    };
+    const app = createApp({ feedKey: '', projectFilter: '', query: '', tab: 'updates' });
+    app.handleMessage({ state: state({ packages: [POLLY, held] }), type: 'state' });
+
+    assert.equal(root.querySelector('[data-key="select:Serilog"]'), null);
+    assert.equal(root.querySelector('.package-row .badge.held')?.textContent, 'Held');
+    assert.equal(root.querySelector<HTMLButtonElement>('.package-row .row-action')?.disabled, true);
+    assert.match(root.textContent ?? '', /Held: Update all, Update selected/u);
+  });
+
   it('sends only the picked project with Update all and a row Update', () => {
     const app = createApp({ feedKey: '', projectFilter: APP.uri, query: '', tab: 'updates' });
     app.handleMessage({ state: state(), type: 'state' });

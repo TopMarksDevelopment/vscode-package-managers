@@ -15,6 +15,7 @@ import type {
 import { createCoalescedPoster } from '../../../../../src/family/extension/coalescedPoster';
 import { readsAsOption } from '../../../../../src/family/extension/arguments';
 import { knownProjects } from '../../../../../src/family/extension/knownProjects';
+import { HoldStore } from '../../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../../src/family/extension/sourcePlace';
 import {
   NO_FILTERS_BUTTON,
@@ -109,6 +110,7 @@ export interface ProviderDependencies {
 
 export class PackageManagerViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: HoldStore;
   private readonly downloads = new Map<string, number>();
   private readonly iconSources = new Map<string, IconSource>();
   private readonly operations: PackageOperationService;
@@ -168,6 +170,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       userAgent,
       ...(requestCache ? { requestCache } : {}),
     };
+    // NuGet package IDs are case-insensitive.
+    this.holds = new HoldStore(this.dependencies.state, (name) => name.toLowerCase());
     this.operations = new PackageOperationService(this.dependencies.fileSystem);
   }
 
@@ -415,6 +419,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.confirmAndRemoveSource(message.workspaceFolderUri, message.name);
       case 'search':
         return this.search(message.requestId, message.query, message.skip, message.feedKey);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
@@ -433,7 +439,10 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       feeds: this.dependencies.feeds.summaries,
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
+      packages: this.holds.mark(
+        buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
+        this.shareGroup,
+      ),
       projects: this.projects,
       sources: this.sources.map(describeNugetSource),
       status: this.status,
@@ -821,6 +830,34 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     );
   }
 
+  /**
+   * Holds or releases a package in projects the host knows. Only the workspace's own storage
+   * changes, so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    const projectLocations = this.knownProjectLocations(projectUris);
+
+    if (!projectLocations) {
+      return;
+    }
+
+    const refused = await this.holds.set(projectLocations, id, held);
+
+    if (refused) {
+      this.dependencies.ui.showError(refused);
+    }
+
+    await this.postState();
+  }
+
+  /**
+   * Projects whose versions come from one Directory.Packages.props change together when it is
+   * edited, so a hold in one covers them all.
+   */
+  private readonly shareGroup = (projectUri: string): string =>
+    this.projects.find((project) => project.uri === projectUri)?.centralPackagesFile?.uri ??
+    projectUri;
+
   private async updatePackages(
     ids: readonly string[],
     projectUris: readonly string[],
@@ -837,7 +874,10 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     const operations = planUpdateOperations({
       ids,
-      packages: buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
+      packages: this.holds.without(
+        buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
+        this.shareGroup,
+      ),
       projectLocations,
     });
 
