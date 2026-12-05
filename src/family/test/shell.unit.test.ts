@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { JSDOM } from 'jsdom';
 
+import { MAX_SCOPED_PROJECTS, TOO_MANY_PROJECTS } from '../projectScope';
 import { listedInstalls } from '../webview/packageList';
 import {
   applyUiChanges,
@@ -15,6 +16,7 @@ import {
   renderProjectFilter,
   renderStatusNotices,
   renderVulnerabilityBanner,
+  scopeUris,
   setProjectsSelected,
   setToolbarVisibility,
   showsVulnerabilityBanner,
@@ -126,6 +128,26 @@ describe('applyUiChanges', () => {
 
 describe('project selection', () => {
   const projects = [{ uri: 'a' }, { uri: 'b' }];
+
+  it('sends a bulk change for the picked project, or for every project', () => {
+    assert.deepEqual(scopeUris('b', projects), { uris: ['b'] });
+    assert.deepEqual(scopeUris('', projects), { uris: ['a', 'b'] });
+  });
+
+  it('refuses, with a reason, a bulk change for more projects than a message may name', () => {
+    const many = Array.from({ length: MAX_SCOPED_PROJECTS + 1 }, (_, index) => ({
+      uri: `file:///p${String(index)}`,
+    }));
+
+    assert.deepEqual(scopeUris('', many), { refused: TOO_MANY_PROJECTS });
+    assert.match(TOO_MANY_PROJECTS, /at most 1,000 projects\. Pick a project/u);
+    assert.deepEqual(scopeUris('file:///p3', many), { uris: ['file:///p3'] });
+    assert.equal(
+      'uris' in scopeUris('', many.slice(0, MAX_SCOPED_PROJECTS)),
+      true,
+      'exactly the limit is still sent',
+    );
+  });
 
   it('prefers where the package is declared, then the filter, then a sole project', () => {
     assert.deepEqual([...initialProjectSelection(['b'], 'a', projects)], ['b']);

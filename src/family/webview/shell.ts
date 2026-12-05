@@ -1,3 +1,4 @@
+import { MAX_SCOPED_PROJECTS, TOO_MANY_PROJECTS } from '../projectScope';
 import { formatCount } from '../text';
 import { notice, TAB_PANEL_ID, tabId } from './chrome';
 import type { TabDefinition } from './chrome';
@@ -410,4 +411,17 @@ export function initialProjectSelection(
           ? [projects[0]?.uri ?? '']
           : [],
   );
+}
+
+/**
+ * The projects a bulk change is sent for: the one the picker names, or every project, so the host
+ * changes no project the list was not showing. Past the limit a message may carry, the change is not
+ * offered and the reason is given instead, to be shown with the disabled actions.
+ */
+export function scopeUris(
+  projectFilter: string,
+  projects: readonly { readonly uri: string }[],
+): { readonly uris: string[] } | { readonly refused: string } {
+  const uris = projectFilter ? [projectFilter] : projects.map((project) => project.uri);
+  return uris.length > MAX_SCOPED_PROJECTS ? { refused: TOO_MANY_PROJECTS } : { uris };
 }

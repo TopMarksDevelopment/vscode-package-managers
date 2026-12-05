@@ -36,7 +36,7 @@ describe('isWebviewToExtensionMessage', () => {
         version: '4.2.0',
       },
       { id: 'Serilog', projectUris: ['file:///App.csproj'], type: 'uninstallPackage' },
-      { ids: ['Serilog', 'Polly'], type: 'updatePackages' },
+      { ids: ['Serilog', 'Polly'], projectUris: ['file:///App.csproj'], type: 'updatePackages' },
     ];
 
     for (const message of valid) {
@@ -69,7 +69,12 @@ describe('isWebviewToExtensionMessage', () => {
         version: '4.2.0" Evil="',
       },
       { id: 'Serilog', projectUris: [42], type: 'uninstallPackage' },
-      { ids: ['Serilog;Polly'], type: 'updatePackages' },
+      { ids: ['Serilog;Polly'], projectUris: ['file:///App.csproj'], type: 'updatePackages' },
+      // An update always names the projects it was shown, so one without them is refused.
+      { ids: ['Serilog'], type: 'updatePackages' },
+      { ids: ['Serilog'], projectUris: [], type: 'updatePackages' },
+      { ids: ['Serilog'], projectUris: [42], type: 'updatePackages' },
+      { ids: ['Serilog'], projectUris: 'file:///App.csproj', type: 'updatePackages' },
       { includePrerelease: 'yes', type: 'setIncludePrerelease' },
       { available: 1, shown: false, type: 'filtersState' },
       { available: true, type: 'filtersState' },
