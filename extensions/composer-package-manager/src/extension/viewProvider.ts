@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 
+import { HoldStore } from '../../../../src/family/extension/holds';
+import { knownProjects } from '../../../../src/family/extension/knownProjects';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { createCoalescedPoster } from '../../../../src/family/extension/coalescedPoster';
 import {
@@ -88,6 +90,7 @@ export interface ProviderDependencies {
 
 export class PackageManagerViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: HoldStore;
   private composerProbe = 0;
   private composerStatus: ComposerStatus | undefined;
   private detailsController: AbortController | undefined;
@@ -136,6 +139,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: dependencies.ui ?? vscodeUserInteraction,
       ...dependencies,
     };
+    this.holds = new HoldStore(this.dependencies.state, (name) => name.toLowerCase());
     this.packagist = this.dependencies.createPackagist();
     this.repositories = this.dependencies.createRepositories();
   }
@@ -320,6 +324,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.removeSource(message.projectUri, message.id);
       case 'search':
         return this.search(message.requestId, message.query, message.skip);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
@@ -328,6 +334,40 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'updatePackages':
         return this.update(message.ids, message.projectUris, message.lockOnly);
     }
+  }
+
+  /**
+   * Holds or releases a package in projects the host knows. Only the workspace's own storage changes,
+   * so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    const projects = knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
+
+    if (!projects) {
+      return;
+    }
+
+    const refused = await this.holds.set(
+      projects.map((project) => project.uri),
+      id,
+      held,
+    );
+
+    if (refused) {
+      this.dependencies.ui.showError(refused);
+    }
+
+    await this.postState();
+  }
+
+  /** Each composer.json has its own lock, so a hold covers only its own project. */
+  private readonly shareGroup = (projectUri: string): string => projectUri;
+
+  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
+  private changeablePackages(): InstalledPackage[] {
+    return this.holds.without(this.installedPackages(), this.shareGroup);
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -341,7 +381,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return {
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: this.installedPackages(),
+      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
       projects: this.projects,
       sources: this.sources?.rows ?? [],
       status: this.status,
@@ -613,7 +653,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         planUpdate({
           ids,
           lockOnly,
-          packages: this.installedPackages(),
+          packages: this.changeablePackages(),
           projects: this.projects,
           projectUris,
         }),
@@ -635,7 +675,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           inOneCommand: vscode.workspace
             .getConfiguration()
             .get<boolean>(CONSOLIDATE_IN_ONE_COMMAND_SETTING, false),
-          packages: this.installedPackages(),
+          packages: this.changeablePackages(),
           projects: this.projects,
           projectUris,
         }),
