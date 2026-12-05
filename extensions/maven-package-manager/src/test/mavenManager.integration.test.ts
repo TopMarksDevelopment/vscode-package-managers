@@ -87,6 +87,7 @@ suite('Top Marks Maven Package Manager extension', function () {
       });
     };
     const ui = fakeUi();
+    const stored = new Map<string, unknown>();
     const messages: ExtensionToWebviewMessage[] = [];
     const subscriptions: vscode.Disposable[] = [];
     const extension = vscode.extensions.getExtension(EXTENSION_ID);
@@ -113,9 +114,14 @@ suite('Top Marks Maven Package Manager extension', function () {
               ),
             trusted,
           }),
+        // Kept in memory, so a hold set through the view is there for the next change.
         state: {
-          get: <T>(_key: string, fallback?: T) => fallback,
-          update: () => Promise.resolve(),
+          get: <T>(key: string, fallback?: T) =>
+            stored.has(key) ? (stored.get(key) as T) : fallback,
+          update: (key: string, value: unknown) => {
+            stored.set(key, value);
+            return Promise.resolve();
+          },
         } as Pick<vscode.Memento, 'get' | 'update'>,
         ui: ui.ui,
       },
@@ -201,6 +207,32 @@ suite('Top Marks Maven Package Manager extension', function () {
       await provider.receive({ file: 'user', type: 'openSettings' });
       assert.deepEqual(ui.opened, [vscode.Uri.file(settingsPath).toString()]);
 
+      // Held, the artifact is left as it is by Update, and the view marks it.
+      await provider.receive({
+        held: true,
+        id: 'org.example.integration:lib',
+        projectUris: [project.uri],
+        type: 'setHold',
+      });
+      assert.equal(
+        lastState().packages.find((entry) => entry.id === 'org.example.integration:lib')
+          ?.installs[0]?.held,
+        'here',
+      );
+      await provider.receive({
+        ids: ['org.example.integration:lib'],
+        projectUris: [project.uri],
+        type: 'updatePackages',
+      });
+      assert.match(await readFile(pomPath, 'utf8'), /<version>1\.0<\/version>/u);
+
+      // Released, the same Update moves it.
+      await provider.receive({
+        held: false,
+        id: 'org.example.integration:lib',
+        projectUris: [project.uri],
+        type: 'setHold',
+      });
       await provider.receive({
         ids: ['org.example.integration:lib'],
         projectUris: [project.uri],

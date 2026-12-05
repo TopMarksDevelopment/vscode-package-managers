@@ -17,6 +17,14 @@ import {
   SOURCE_FILES_NOTE,
 } from '../../../../src/family/webview/sourceList';
 import { button, el } from '../../../../src/family/webview/dom';
+import {
+  heldReason,
+  pruneSelection,
+  renderHoldControl,
+  renderRowSelect,
+  renderSelectionActions,
+  withHoldControl,
+} from '../../../../src/family/webview/selection';
 import { applyDetailsAnswer, applySearchAnswer } from '../../../../src/family/webview/requests';
 import type {
   DetailsState as SharedDetailsState,
@@ -109,6 +117,8 @@ export class PackageManagerApp {
   private readonly reportFilters: ReturnType<typeof createFiltersReporter>;
   private search: SearchState | undefined;
   private selection = new Set<string>();
+  /** The artifacts chosen on Updates; checked against the list each time it is drawn. */
+  private chosenUpdates = new Set<string>();
   /** The version Install would set in the details, chosen from what Central lists. */
   private version: string | undefined;
   private readonly searchAfterPause = createDebouncer();
@@ -367,13 +377,28 @@ export class PackageManagerApp {
     const change = this.change;
     const reason = titleReason(change) ?? change.reason;
     const scoped = installed ? this.scopedInstalls(installed) : [];
+    const hold =
+      scoped.length > 0
+        ? renderHoldControl({
+            disabled: false,
+            id: details.id,
+            installs: scoped,
+            onHold: (held) =>
+              this.host.post({
+                held,
+                id: details.id,
+                projectUris: [...new Set(scoped.map((install) => install.projectUri))],
+                type: 'setHold',
+              }),
+          })
+        : undefined;
     const version =
       this.version ??
       scoped.find((install) => install.updateVersion)?.updateVersion ??
       details.data?.release ??
       details.data?.versions[0]?.version;
 
-    return renderDetails(
+    const section = renderDetails(
       {
         advisoriesOpen: this.disclosures.isOpen('advisories'),
         artifactId,
@@ -416,6 +441,8 @@ export class PackageManagerApp {
         },
       },
     );
+
+    return withHoldControl(section, hold);
   }
 
   private renderList(state: PackageManagerState, kind: ListKind): HTMLElement {
@@ -428,14 +455,17 @@ export class PackageManagerApp {
 
     container.append(...this.renderProjectProblems(state));
     const query = this.ui.query.trim().toLowerCase();
-    const packages = state.packages.filter(
-      (entry) =>
-        entry.id.toLowerCase().includes(query) &&
-        this.scopedInstalls(entry).length > 0 &&
-        (kind !== 'updates' || this.hasUpdate(entry)) &&
-        (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
-        (kind !== 'consolidate' || this.needsConsolidating(entry)),
-    );
+    const packages = state.packages
+      .filter(
+        (entry) =>
+          entry.id.toLowerCase().includes(query) &&
+          this.scopedInstalls(entry).length > 0 &&
+          (kind !== 'updates' || this.hasUpdate(entry)) &&
+          (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
+          (kind !== 'consolidate' || this.needsConsolidating(entry)),
+      )
+      // A held install reads as one that cannot be changed, so every list action leaves it.
+      .map(withHeldBlocked);
     const unchecked = this.uncheckedArtifacts(state, kind);
 
     // Above the list and its empty state alike, so no tab reads as covering transitive dependencies.
@@ -496,10 +526,40 @@ export class PackageManagerApp {
             this.host.post({ ids, projectUris, type: 'updatePackages' }),
         },
         this.change,
+        kind === 'updates' ? (entry) => this.renderChoice(entry) : undefined,
       ),
     );
 
     return container;
+  }
+
+  /** A row's tick box on Updates, for an artifact Update all would move; none for a held one. */
+  private renderChoice(entry: InstalledPackage): HTMLElement | undefined {
+    const movable = this.scopedInstalls(entry).some(
+      (install) => install.updateVersion && !install.changeBlockedReason,
+    );
+
+    return movable
+      ? renderRowSelect(
+          entry.id,
+          this.chosenUpdates.has(entry.id),
+          (checked) => this.chooseUpdates([entry.id], checked),
+          !this.change.writable,
+          entry.artifactId,
+        )
+      : undefined;
+  }
+
+  private chooseUpdates(ids: readonly string[], selected: boolean): void {
+    for (const id of ids) {
+      if (selected) {
+        this.chosenUpdates.add(id);
+      } else {
+        this.chosenUpdates.delete(id);
+      }
+    }
+
+    this.render();
   }
 
   /**
@@ -524,6 +584,19 @@ export class PackageManagerApp {
       .filter((entry) => movable.some((install) => entry.installs.includes(install)))
       .map((entry) => entry.id);
     const projectUris = [...new Set(movable.map((install) => install.projectUri))];
+    const movableIn = (chosen: readonly string[]): string[] => [
+      ...new Set(
+        movable
+          .filter((install) =>
+            packages.some((entry) => chosen.includes(entry.id) && entry.installs.includes(install)),
+          )
+          .map((install) => install.projectUri),
+      ),
+    ];
+
+    if (kind === 'updates') {
+      this.chosenUpdates = pruneSelection(this.chosenUpdates, ids);
+    }
 
     const nothing = `${label} has nothing it can move: the reason is on each row.`;
 
@@ -533,6 +606,20 @@ export class PackageManagerApp {
         el(
           'span',
           { className: 'heading-actions' },
+          ...(kind === 'updates'
+            ? renderSelectionActions({
+                choosable: ids,
+                disabled: !change.writable,
+                onSelect: (chosen, selected) => this.chooseUpdates(chosen, selected),
+                onUpdateSelected: (chosen) =>
+                  this.host.post({
+                    ids: chosen,
+                    projectUris: movableIn(chosen),
+                    type: 'updatePackages',
+                  }),
+                selected: this.chosenUpdates,
+              })
+            : []),
           button(
             label,
             () =>
@@ -787,4 +874,17 @@ function emptyMessage(
   return context.unchecked > 0
     ? 'No known vulnerabilities in the direct and managed dependencies that could be checked.'
     : 'No known vulnerabilities were reported for the direct and managed dependencies.';
+}
+
+/** A held install with the hold as its reason, so the list's actions and notes treat it as blocked. */
+function withHeldBlocked(entry: InstalledPackage): InstalledPackage {
+  return entry.installs.some((install) => install.held && !install.changeBlockedReason)
+    ? {
+        ...entry,
+        installs: entry.installs.map((install) => {
+          const reason = install.changeBlockedReason ? undefined : heldReason(install.held);
+          return reason ? { ...install, changeBlockedReason: reason } : install;
+        }),
+      }
+    : entry;
 }

@@ -11,6 +11,8 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
+import { HoldStore } from '../../../../src/family/extension/holds';
+import { knownProjects } from '../../../../src/family/extension/knownProjects';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
 import { vscodeUserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -112,6 +114,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private checksController: AbortController | undefined;
   private searchController: AbortController | undefined;
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: HoldStore;
   private readonly lookups = new Map<string, ArtifactLookup>();
   private latestRefresh: Promise<void> | undefined;
   private operation: string | undefined;
@@ -141,6 +144,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: vscodeUserInteraction,
       ...dependencies,
     };
+    // A coordinate is case-sensitive, so it is its own canonical form.
+    this.holds = new HoldStore(this.dependencies.state, (name) => name);
   }
 
   public resolveWebviewView(view: vscode.WebviewView): void {
@@ -333,7 +338,10 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           message.ids.length === 1
             ? `Consolidating ${message.ids[0] ?? ''}`
             : `Consolidating ${formatCount(message.ids.length, 'artifact')}`,
-          (input) => planConsolidate(input, message),
+          (input) =>
+            this.withoutHeld(input, message.ids, (free, ids) =>
+              planConsolidate(free, { ...message, ids }),
+            ),
         );
       case 'filtersState':
         return setFiltersButton(FILTERS_CONTEXT, message);
@@ -348,7 +356,10 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           message.ids.length === 1
             ? `Updating ${message.ids[0] ?? ''}`
             : `Updating ${formatCount(message.ids.length, 'artifact')}`,
-          (input) => planUpdate(input, message),
+          (input) =>
+            this.withoutHeld(input, message.ids, (free, ids) =>
+              planUpdate(free, { ...message, ids }),
+            ),
         );
       case 'loadPackageDetails':
         return this.loadDetails(message.requestId, message.id);
@@ -362,10 +373,75 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
     }
+  }
+
+  /**
+   * Holds or releases an artifact in projects the host knows. Only the workspace's own storage
+   * changes, so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    const projects = knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
+
+    if (!projects) {
+      return;
+    }
+
+    const refused = await this.holds.set(
+      projects.map((project) => project.uri),
+      id,
+      held,
+    );
+
+    if (refused) {
+      this.dependencies.ui.showError(refused);
+    }
+
+    await this.postState();
+  }
+
+  /**
+   * Update and Consolidate without what is held. A held declaration is left out of the plan's input,
+   * and each artifact is planned on its own first: an edit can serve more than one declaration (a
+   * property, a parent's management), so one whose edits would still move a held declaration, of
+   * any artifact, is left out whole and said so, rather than half-applied.
+   */
+  private withoutHeld(
+    input: PlanInput,
+    ids: readonly string[],
+    plan: (free: PlanInput, ids: readonly string[]) => Plan,
+  ): Plan {
+    const free = { ...input, packages: this.holds.without(input.packages) };
+    const movesHeld = (id: string): boolean =>
+      plan(free, [id]).expectations.some(
+        (expectation) =>
+          expectation.kind === 'version' &&
+          this.holds.isHeld(expectation.projectUri, expectation.id),
+      );
+    const kept = ids.filter((id) => !movesHeld(id));
+    const planned = kept.length > 0 ? plan(free, kept) : undefined;
+
+    return {
+      expectations: planned?.expectations ?? [],
+      shared: planned?.shared ?? [],
+      skipped: [
+        ...(planned?.skipped ?? []),
+        ...ids
+          .filter((id) => !kept.includes(id))
+          .map((id) => ({
+            name: id,
+            reason: 'Its edit would also change a held artifact, so it is left as it is.',
+          })),
+      ],
+      steps: planned?.steps ?? [],
+    };
   }
 
   /**
@@ -464,13 +540,15 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       lookupPlace: this.where,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: withChecks(
-        this.packages,
-        this.lookups,
-        this.audits,
-        this.includePrerelease,
-        trusted,
-        this.where,
+      packages: this.holds.mark(
+        withChecks(
+          this.packages,
+          this.lookups,
+          this.audits,
+          this.includePrerelease,
+          trusted,
+          this.where,
+        ),
       ),
       projects: this.projects,
       sources: this.sources(),

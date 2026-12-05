@@ -43,6 +43,13 @@ export type WebviewToExtensionMessage =
       readonly type: 'uninstallPackage';
     }
   | {
+      /** Holds or releases a artifact in the projects shown; never changes a project file. */
+      readonly held: boolean;
+      readonly id: string;
+      readonly projectUris: readonly string[];
+      readonly type: 'setHold';
+    }
+  | {
       readonly ids: readonly string[];
       readonly projectUris: readonly string[];
       readonly type: 'updatePackages';
@@ -98,6 +105,11 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
     isList(value.projectUris, isUri),
   uninstallPackage: (value) =>
     hasOnly(value, ['id', 'projectUris', 'type']) &&
+    isArtifact(value.id) &&
+    isList(value.projectUris, isUri),
+  setHold: (value) =>
+    hasOnly(value, ['held', 'id', 'projectUris', 'type']) &&
+    typeof value.held === 'boolean' &&
     isArtifact(value.id) &&
     isList(value.projectUris, isUri),
   updatePackages: (value) =>
