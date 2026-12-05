@@ -251,6 +251,119 @@ describe('changeRun: pom.xml changes on disk', () => {
       assert.match(read('app/pom.xml'), /2\.0\.13/u);
     });
 
+    describe('holds', () => {
+      const GUAVA = 'com.google.guava:guava';
+      const LANG = 'org.apache.commons:commons-lang3';
+      const SLF4J = 'org.slf4j:slf4j-api';
+      const withUpdates = (packages: readonly InstalledPackage[]): InstalledPackage[] =>
+        packages.map((entry) => ({
+          ...entry,
+          installs: entry.installs.map((install) => ({
+            ...install,
+            updateVersion:
+              entry.id === GUAVA ? '33.0.0-jre' : entry.id === LANG ? '3.14.0' : '2.0.13',
+          })),
+        }));
+
+      async function heldIn(
+        project: string,
+        id: string,
+      ): Promise<PlanInput & { readonly all: string[] }> {
+        const state = await input(withUpdates);
+        const [held] = uris(state, project);
+
+        return {
+          ...state,
+          all: state.projects.map((entry) => entry.uri),
+          isHeld: (projectUri, name) => projectUri === held && name === id,
+        };
+      }
+
+      it('leaves a property alone when it also sets a held declaration in another project', async () => {
+        const state = await heldIn('app', GUAVA);
+        const plan = planUpdate(state, { ids: [GUAVA], projectUris: uris(state, 'lib') });
+
+        assert.deepEqual(plan.steps, []);
+        assert.deepEqual(plan.expectations, []);
+        assert.match(
+          plan.skipped[0]?.reason ?? '',
+          /property guava\.version .*also sets com\.google\.guava:guava, which is held in app/u,
+        );
+        assert.equal(plan.skipped[0]?.project, 'lib');
+      });
+
+      it('leaves the held declaration out of Update all and Consolidate, saying so', async () => {
+        const state = await heldIn('app', GUAVA);
+
+        for (const plan of [
+          planUpdate(state, { ids: [GUAVA], projectUris: state.all }),
+          planConsolidate(state, { ids: [GUAVA], projectUris: state.all }),
+        ]) {
+          assert.deepEqual(plan.steps, []);
+        }
+
+        assert.deepEqual(
+          planUpdate(state, { ids: [GUAVA], projectUris: state.all })
+            .skipped.map(
+              (skip) =>
+                `${skip.project ?? ''}: ${skip.reason.startsWith('It is held') ? 'held' : 'shares'}`,
+            )
+            .sort(),
+          ['app: held', 'lib: shares'],
+        );
+      });
+
+      it("leaves a parent's management alone when it also sets a held declaration", async () => {
+        writeFileSync(
+          at('app/pom.xml'),
+          module('app', dependency('org.apache.commons', 'commons-lang3')),
+        );
+        const state = await heldIn('app', LANG);
+        const plan = planUpdate(state, { ids: [LANG], projectUris: uris(state, 'lib') });
+
+        assert.deepEqual(plan.steps, []);
+        assert.match(plan.skipped[0]?.reason ?? '', /which is held in app/u);
+
+        const released = planUpdate(
+          { ...state, isHeld: () => false },
+          {
+            ids: [LANG],
+            projectUris: uris(state, 'lib'),
+          },
+        );
+
+        assert.deepEqual(
+          released.steps.map((step) => step.displayPath),
+          ['pom.xml'],
+        );
+      });
+
+      it('still updates a declaration of the same artifact that sets its own version', async () => {
+        const state = await heldIn('app', SLF4J);
+        const plan = planUpdate(state, { ids: [SLF4J], projectUris: state.all });
+
+        assert.deepEqual(
+          plan.steps.map((step) => step.displayPath),
+          ['lib/pom.xml'],
+        );
+        assert.ok(plan.expectations.every((expectation) => expectation.projectName === 'lib'));
+      });
+
+      it('lets Install set a held declaration: it is an explicit choice', async () => {
+        const state = await heldIn('app', SLF4J);
+        const plan = planInstall(state, {
+          id: SLF4J,
+          projectUris: uris(state, 'app'),
+          version: '2.0.13',
+        });
+
+        assert.deepEqual(
+          plan.steps.map((step) => step.displayPath),
+          ['app/pom.xml'],
+        );
+      });
+    });
+
     it('Consolidate brings each declaration to the highest version in use', async () => {
       const state = await input();
       const plan = planConsolidate(state, {

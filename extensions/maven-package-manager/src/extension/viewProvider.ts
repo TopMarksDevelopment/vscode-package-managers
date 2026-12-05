@@ -11,8 +11,7 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
-import { HoldStore } from '../../../../src/family/extension/holds';
-import { knownProjects } from '../../../../src/family/extension/knownProjects';
+import { HoldStore, applyHold } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
 import { vscodeUserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -36,12 +35,14 @@ import type {
   SearchResultItem,
 } from '../shared/model';
 import type { Plan, PlanInput } from './changePlan';
+import type { ChangeIndex } from './placement';
 import {
   describeShared,
   planConsolidate,
   planInstall,
   planUninstall,
   planUpdate,
+  versionPlaceKey,
 } from './changePlan';
 import type { RunOutcome } from './changeRun';
 import { reportRun, runPlan } from './changeRun';
@@ -120,6 +121,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private operation: string | undefined;
   private readonly changes = new SerialQueue();
   private packages: readonly InstalledPackage[] = [];
+  /** Where each declaration's version is set, from the latest read, so a hold marks what shares it. */
+  private versionPlaces: ChangeIndex | undefined;
   private pendingTab: PackageTab | undefined;
   private projects: readonly ProjectSummary[] = [];
   private readable: ReadonlySet<string> = new Set();
@@ -246,6 +249,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
           this.projects = discovery.projects;
           this.packages = discovery.packages;
+          this.versionPlaces = discovery.changes;
           this.readable = discovery.readable;
           this.repositoryDeclarations = discovery.repositoryDeclarations;
           this.settingsNamed = discovery.settingsNamed;
@@ -338,10 +342,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           message.ids.length === 1
             ? `Consolidating ${message.ids[0] ?? ''}`
             : `Consolidating ${formatCount(message.ids.length, 'artifact')}`,
-          (input) =>
-            this.withoutHeld(input, message.ids, (free, ids) =>
-              planConsolidate(free, { ...message, ids }),
-            ),
+          (input) => planConsolidate(this.withHolds(input), message),
         );
       case 'filtersState':
         return setFiltersButton(FILTERS_CONTEXT, message);
@@ -356,10 +357,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           message.ids.length === 1
             ? `Updating ${message.ids[0] ?? ''}`
             : `Updating ${formatCount(message.ids.length, 'artifact')}`,
-          (input) =>
-            this.withoutHeld(input, message.ids, (free, ids) =>
-              planUpdate(free, { ...message, ids }),
-            ),
+          (input) => planUpdate(this.withHolds(input), message),
         );
       case 'loadPackageDetails':
         return this.loadDetails(message.requestId, message.id);
@@ -386,62 +384,19 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * changes, so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    const projects = knownProjects(this.projects, projectUris, (message) =>
-      this.dependencies.ui.showError(message),
-    );
-
-    if (!projects) {
-      return;
-    }
-
-    const refused = await this.holds.set(
-      projects.map((project) => project.uri),
-      id,
-      held,
-    );
-
-    if (refused) {
-      this.dependencies.ui.showError(refused);
-    }
-
+    await applyHold({
+      packages: this.packages,
+      projects: this.projects,
+      request: { held, id, projectUris },
+      showError: (message) => this.dependencies.ui.showError(message),
+      store: this.holds,
+    });
     await this.postState();
   }
 
-  /**
-   * Update and Consolidate without what is held. A held declaration is left out of the plan's input,
-   * and each artifact is planned on its own first: an edit can serve more than one declaration (a
-   * property, a parent's management), so one whose edits would still move a held declaration, of
-   * any artifact, is left out whole and said so, rather than half-applied.
-   */
-  private withoutHeld(
-    input: PlanInput,
-    ids: readonly string[],
-    plan: (free: PlanInput, ids: readonly string[]) => Plan,
-  ): Plan {
-    const free = { ...input, packages: this.holds.without(input.packages) };
-    const movesHeld = (id: string): boolean =>
-      plan(free, [id]).expectations.some(
-        (expectation) =>
-          expectation.kind === 'version' &&
-          this.holds.isHeld(expectation.projectUri, expectation.id),
-      );
-    const kept = ids.filter((id) => !movesHeld(id));
-    const planned = kept.length > 0 ? plan(free, kept) : undefined;
-
-    return {
-      expectations: planned?.expectations ?? [],
-      shared: planned?.shared ?? [],
-      skipped: [
-        ...(planned?.skipped ?? []),
-        ...ids
-          .filter((id) => !kept.includes(id))
-          .map((id) => ({
-            name: id,
-            reason: 'Its edit would also change a held artifact, so it is left as it is.',
-          })),
-      ],
-      steps: planned?.steps ?? [],
-    };
+  /** Update and Consolidate leave held declarations, and edits that would set one, as they are. */
+  private withHolds(input: PlanInput): PlanInput {
+    return { ...input, isHeld: (projectUri, id) => this.holds.isHeld(projectUri, id) };
   }
 
   /**
@@ -540,7 +495,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       lookupPlace: this.where,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.holds.mark(
+      packages: this.holds.markBy(
         withChecks(
           this.packages,
           this.lookups,
@@ -549,6 +504,10 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           trusted,
           this.where,
         ),
+        (id, install) =>
+          this.versionPlaces
+            ? versionPlaceKey(this.versionPlaces, id, install)
+            : `${install.projectUri}\u0000${id}`,
       ),
       projects: this.projects,
       sources: this.sources(),

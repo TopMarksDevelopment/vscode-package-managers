@@ -63,6 +63,12 @@ export interface Plan {
 export interface PlanInput {
   readonly changes: ChangeIndex;
   readonly displayPath: (location: string) => string;
+  /**
+   * Whether the artifact is held in the project. Update and Consolidate leave a held declaration
+   * as it is, and any edit that would also set one: a property or a parent's management can serve
+   * declarations of other projects and other artifacts. Install and Remove ignore holds.
+   */
+  readonly isHeld?: (projectUri: string, id: string) => boolean;
   readonly packages: readonly InstalledPackage[];
   readonly projects: readonly ProjectSummary[];
 }
@@ -115,9 +121,30 @@ function planMoves(
   parts: PlanParts = emptyParts(),
 ): Plan {
   const byTarget = new Map<string, { readonly moves: Move[]; readonly target: VersionTarget }>();
+  const held = heldTargets(input);
 
   for (const move of moves) {
     const target = input.changes.versions.get(installKey(move.id, move.install));
+
+    if (input.isHeld?.(move.install.projectUri, move.id)) {
+      parts.skipped.push({
+        name: move.id,
+        project: move.install.projectName,
+        reason: 'It is held.',
+      });
+      continue;
+    }
+
+    const holding = target && held.get(target.key);
+
+    if (holding) {
+      parts.skipped.push({
+        name: move.id,
+        project: move.install.projectName,
+        reason: `${capitalise(target.description)} also sets ${holding.id}, which is held in ${holding.projectName}, so it is left as it is.`,
+      });
+      continue;
+    }
 
     if (!target) {
       parts.skipped.push({
@@ -166,6 +193,47 @@ function planMoves(
   }
 
   return finish(input, parts, asked);
+}
+
+/**
+ * Each place a version is set that also sets a held declaration, found over every declaration of
+ * the input (not only those asked to move), with the first held one it sets.
+ */
+function heldTargets(
+  input: PlanInput,
+): Map<string, { readonly id: string; readonly projectName: string }> {
+  const held = new Map<string, { readonly id: string; readonly projectName: string }>();
+  const isHeld = input.isHeld;
+
+  if (!isHeld) {
+    return held;
+  }
+
+  for (const entry of input.packages) {
+    for (const install of entry.installs) {
+      const target = input.changes.versions.get(installKey(entry.id, install));
+
+      if (target && !held.has(target.key) && isHeld(install.projectUri, entry.id)) {
+        held.set(target.key, { id: entry.id, projectName: install.projectName });
+      }
+    }
+  }
+
+  return held;
+}
+
+/**
+ * What a change to the declaration writes, for marking holds: the place its version is set, which
+ * other declarations may share, or the declaration alone when that place is not known.
+ */
+export function versionPlaceKey(changes: ChangeIndex, id: string, install: PackageInstall): string {
+  const target = changes.versions.get(installKey(id, install));
+  return target ? `place\u0000${target.key}` : `own\u0000${install.projectUri}\u0000${id}`;
+}
+
+function ignoringHolds(input: PlanInput): PlanInput {
+  const { isHeld: _held, ...rest } = input;
+  return rest;
 }
 
 interface PlanParts {
@@ -304,7 +372,8 @@ export function planInstall(
     });
   }
 
-  return planMoves(input, moves, new Set(request.projectUris), parts);
+  // An explicit version is not held back (see `PlanInput.isHeld`).
+  return planMoves(ignoringHolds(input), moves, new Set(request.projectUris), parts);
 }
 
 /** Uninstall removes each chosen project's own declarations; an inherited one is left, with where. */
