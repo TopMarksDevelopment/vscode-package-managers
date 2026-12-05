@@ -22,8 +22,12 @@ describe('isWebviewToExtensionMessage', () => {
         version: '4.17.21',
       },
       { id: 'lodash', projectUris: ['file:///app/package.json'], type: 'uninstallPackage' },
-      { ids: ['lodash', 'react'], type: 'updatePackages' },
-      { ids: ['lodash'], type: 'consolidatePackages' },
+      {
+        ids: ['lodash', 'react'],
+        projectUris: ['file:///app/package.json'],
+        type: 'updatePackages',
+      },
+      { ids: ['lodash'], projectUris: ['file:///app/package.json'], type: 'consolidatePackages' },
     ];
 
     for (const message of valid) {
@@ -60,8 +64,15 @@ describe('isWebviewToExtensionMessage', () => {
       { query: 'x', requestId: -1, skip: 0, type: 'search' },
       { query: 'x', requestId: 1, skip: 10_001, type: 'search' },
       { query: 'x'.repeat(257), requestId: 1, skip: 0, type: 'search' },
-      { ids: [], type: 'updatePackages' },
-      { ids: 'lodash', type: 'updatePackages' },
+      { ids: [], projectUris: ['file:///a'], type: 'updatePackages' },
+      { ids: 'lodash', projectUris: ['file:///a'], type: 'updatePackages' },
+      // A bulk change always names the projects it was shown, so one without them is refused.
+      { ids: ['lodash'], type: 'updatePackages' },
+      { ids: ['lodash'], projectUris: [], type: 'updatePackages' },
+      { ids: ['lodash'], projectUris: [42], type: 'updatePackages' },
+      { ids: ['lodash'], projectUris: ['x'.repeat(4097)], type: 'updatePackages' },
+      { ids: ['lodash'], type: 'consolidatePackages' },
+      { ids: ['lodash'], projectUris: 'file:///a', type: 'consolidatePackages' },
       { includePrerelease: 'yes', type: 'setIncludePrerelease' },
       { available: 1, shown: false, type: 'filtersState' },
       { available: true, type: 'filtersState' },
@@ -80,7 +91,7 @@ describe('isWebviewToExtensionMessage', () => {
       { id: 'a b', requestId: 1, type: 'loadPackageDetails' },
       { id: 'lodash', requestId: 1, type: 'loadPackageDetails', version: '--force' },
       { id: 'lodash', projectUris: ['file:///a'], type: 'installPackage', version: '1.0.0;calc' },
-      { ids: ['lodash', '$(calc)'], type: 'updatePackages' },
+      { ids: ['lodash', '$(calc)'], projectUris: ['file:///a'], type: 'updatePackages' },
     ];
 
     for (const message of hostile) {

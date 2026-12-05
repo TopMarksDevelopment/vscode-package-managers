@@ -193,6 +193,8 @@ The extension host side, in `src/family/extension/`:
 - `glob.ts`: pattern matching in time bounded by the product of the two lengths, since a repository
   chooses its patterns.
 - `links.ts`: a link is kept only if it is `http:` or `https:`.
+- `knownProjects.ts`: a change from the webview names projects by URI, and runs only if every one is
+  a project the host's latest discovery found; one it does not know refuses the whole change.
 - `concurrency.ts`, `coalescedPoster.ts`, `steppedRun.ts`, `userInteraction.ts` and
   `filtersButton.ts`: queues and limits, one state post per pause, the step loop of a change
   ([Cancelling a change](#cancelling-a-change)), prompts and notifications, and the filter button's
@@ -201,9 +203,11 @@ The extension host side, in `src/family/extension/`:
 The webview side, in `src/family/webview/`: the bootstrap and message loop, safe element creation,
 the shell, the tab strip, the package row and list, the source row, the details' project list, the
 disclosure and advisories, the notice of unchecked packages, the Show all list of names, the rule
-for answering a search or details request, and `changeState.ts`. `src/family/severity.ts` holds the
-severity order for both sides, and `media/main.css` is the one stylesheet, which each extension's
-build copies so the views cannot drift apart.
+for answering a search or details request, `changeState.ts`, and `scopeUris` in `shell.ts`: a bulk
+change is sent for the picked project or every project, never more than `MAX_SCOPED_PROJECTS`
+(`src/family/projectScope.ts`), past which the view says to pick a project instead.
+`src/family/severity.ts` holds the severity order for both sides, and `media/main.css` is the one
+stylesheet, which each extension's build copies so the views cannot drift apart.
 
 ## Before the workspace is trusted
 

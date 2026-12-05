@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 
-import { planInstall } from '../extension/installPlan';
-import type { DependencyKind, ProjectSummary } from '../shared/model';
+import { changeTitle, planConsolidation, planInstall, planUpdates } from '../extension/installPlan';
+import type {
+  DependencyKind,
+  InstalledPackage,
+  PackageInstall,
+  ProjectSummary,
+} from '../shared/model';
 
 function project(name: string, declares: DependencyKind | undefined): ProjectSummary {
   return {
@@ -73,5 +78,148 @@ describe('planInstall', () => {
 
     assert.deepEqual(plan, []);
     assert.equal(skipped.length, 1);
+  });
+});
+
+describe('planUpdates and planConsolidation', () => {
+  const web = project('web', 'runtime');
+  const api = project('api', 'development');
+  const tools = project('tools', 'runtime');
+
+  function install(where: ProjectSummary, overrides: Partial<PackageInstall> = {}): PackageInstall {
+    return {
+      baseline: '1.0.0',
+      declaredVersion: '1.0.0',
+      kind: 'runtime',
+      projectName: where.name,
+      projectUri: where.uri,
+      range: '^1.0.0',
+      updateVersion: '1.3.0',
+      vulnerabilities: [],
+      ...overrides,
+    };
+  }
+
+  function withoutUpdate(value: PackageInstall): PackageInstall {
+    const { updateVersion: _updateVersion, ...rest } = value;
+    return rest;
+  }
+
+  function installed(id: string, installs: PackageInstall[]): InstalledPackage {
+    return {
+      consolidationNeeded: true,
+      consolidationVersion: '1.2.0',
+      id,
+      installs,
+      lookup: 'found',
+      ranges: [],
+    };
+  }
+
+  const packages = [
+    installed('left-pad', [install(web), install(api, { kind: 'development' }), install(tools)]),
+    installed('right-pad', [install(web)]),
+  ];
+
+  function where(plan: ReturnType<typeof planUpdates>): string[] {
+    return plan.map((entry) => `${entry.project.name}:${entry.change.name}`);
+  }
+
+  it('updates only the chosen projects, whatever else declares the package', () => {
+    // The rc1 bug: with one project picked, Update all changed every project.
+    assert.deepEqual(where(planUpdates({ ids: ['left-pad'], packages, projects: [api] })), [
+      'api:left-pad',
+    ]);
+    assert.deepEqual(
+      planUpdates({ ids: ['left-pad'], packages, projects: [api] }).map((entry) => entry.change),
+      [{ kind: 'development', name: 'left-pad', type: 'add', version: '1.3.0' }],
+    );
+  });
+
+  it('updates every chosen project and only the named packages', () => {
+    assert.deepEqual(
+      where(planUpdates({ ids: ['left-pad'], packages, projects: [web, api, tools] })),
+      ['web:left-pad', 'api:left-pad', 'tools:left-pad'],
+    );
+    assert.deepEqual(where(planUpdates({ ids: ['right-pad'], packages, projects: [web, api] })), [
+      'web:right-pad',
+    ]);
+  });
+
+  it('changes nothing when no chosen project declares the package', () => {
+    assert.deepEqual(planUpdates({ ids: ['right-pad'], packages, projects: [api, tools] }), []);
+    assert.deepEqual(planUpdates({ ids: ['right-pad'], packages, projects: [] }), []);
+  });
+
+  it('leaves peer dependencies and installs with no update alone', () => {
+    const odd = [
+      installed('left-pad', [install(web, { kind: 'peer' }), withoutUpdate(install(api))]),
+    ];
+
+    assert.deepEqual(planUpdates({ ids: ['left-pad'], packages: odd, projects: [web, api] }), []);
+  });
+
+  it('consolidates only the chosen projects onto the workspace target', () => {
+    const plan = planConsolidation({ ids: ['left-pad'], packages, projects: [tools] });
+
+    assert.deepEqual(where(plan), ['tools:left-pad']);
+    assert.deepEqual(plan[0]?.change, {
+      kind: 'runtime',
+      name: 'left-pad',
+      type: 'add',
+      version: '1.2.0',
+    });
+  });
+
+  it('does not consolidate a project whose engines.vscode is below the target', () => {
+    const odd = [
+      installed('left-pad', [
+        install(web),
+        install(api, { consolidateBlockedReason: 'Needs a later VS Code.' }),
+      ]),
+    ];
+
+    assert.deepEqual(
+      where(planConsolidation({ ids: ['left-pad'], packages: odd, projects: [web, api] })),
+      ['web:left-pad'],
+    );
+  });
+
+  it('does not consolidate a project already on the target, blocked or a peer', () => {
+    const odd = [
+      installed('left-pad', [
+        install(web, { declaredVersion: '1.2.0' }),
+        install(api, { updateBlockedReason: 'Blocked.' }),
+        install(tools, { kind: 'peer' }),
+      ]),
+    ];
+
+    assert.deepEqual(
+      planConsolidation({ ids: ['left-pad'], packages: odd, projects: [web, api, tools] }),
+      [],
+    );
+  });
+});
+
+describe('changeTitle', () => {
+  const web = project('web', 'runtime');
+  const api = project('api', 'runtime');
+
+  function change(name: string, where: ProjectSummary) {
+    return {
+      change: { kind: 'runtime' as const, name, type: 'add' as const, version: '2.0.0' },
+      project: where,
+    };
+  }
+
+  it('names what the plan changes, not what was asked for', () => {
+    assert.equal(
+      changeTitle('Updating', [change('left-pad', web), change('left-pad', api)]),
+      'Updating left-pad',
+    );
+    assert.equal(
+      changeTitle('Consolidating', [change('left-pad', web), change('react', api)]),
+      'Consolidating 2 packages',
+    );
   });
 });
