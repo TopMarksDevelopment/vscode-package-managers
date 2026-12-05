@@ -90,6 +90,18 @@ const REACT = installedPackage({
   ranges: ['^18.0.0'],
 });
 
+function installFor(project: ProjectSummary): InstalledPackage['installs'][number] {
+  return {
+    baseline: '1.0.0',
+    baselineSource: 'lockfile',
+    kind: 'runtime',
+    projectName: project.name,
+    projectUri: project.uri,
+    range: '^1.0.0',
+    vulnerabilities: [],
+  };
+}
+
 function state(overrides: Partial<PackageManagerState> = {}): PackageManagerState {
   return {
     includePrerelease: false,
@@ -256,6 +268,82 @@ describe('JavaScript PackageManagerApp', () => {
       projectUris: [WEB.uri, API.uri],
       type: 'consolidatePackages',
     });
+  });
+
+  it('lists a package under Consolidate only where the chosen project is off the target', () => {
+    // left-pad is on the target in api and behind it in web: picking api leaves nothing to move.
+    const leftPad = installedPackage({
+      consolidationNeeded: true,
+      consolidationVersion: '1.2.0',
+      id: 'left-pad',
+      installs: [
+        { ...installFor(API), declaredVersion: '1.2.0' },
+        { ...installFor(WEB), declaredVersion: '1.0.0' },
+      ],
+    });
+    const onTarget = mount({ projectFilter: API.uri, query: '', tab: 'consolidate' });
+    onTarget.app.handleMessage({ state: state({ packages: [leftPad] }), type: 'state' });
+
+    assert.equal(
+      onTarget.document.querySelector('[data-key="consolidate-package:left-pad"]'),
+      null,
+    );
+    assert.equal(onTarget.document.querySelector('[data-key="consolidate-all"]'), null);
+
+    const behind = mount({ projectFilter: WEB.uri, query: '', tab: 'consolidate' });
+    behind.app.handleMessage({ state: state({ packages: [leftPad] }), type: 'state' });
+
+    assert.ok(behind.document.querySelector('[data-key="consolidate-package:left-pad"]'));
+  });
+
+  it('disables Consolidate, saying why on the row, when nothing off the target can move', () => {
+    const linked = installedPackage({
+      consolidationNeeded: true,
+      consolidationVersion: '1.2.0',
+      id: 'left-pad',
+      installs: [
+        { ...installFor(API), declaredVersion: '1.2.0' },
+        {
+          ...installFor(WEB),
+          declaredVersion: '1.0.0',
+          updateBlockedReason: 'file:../left-pad is not a registry version range.',
+        },
+      ],
+    });
+    const harness = mount({ projectFilter: WEB.uri, query: '', tab: 'consolidate' });
+    harness.app.handleMessage({ state: state({ packages: [linked] }), type: 'state' });
+    const action = harness.document.querySelector<HTMLButtonElement>(
+      '[data-key="consolidate-package:left-pad"]',
+    );
+
+    assert.equal(action?.disabled, true);
+    assert.equal(action?.title, '');
+    assert.match(
+      texts(harness, '.row-note')[0] ?? '',
+      /file:\.\.\/left-pad is not a registry version range/u,
+    );
+  });
+
+  it('offers no bulk change, and says why, past the projects a message may name', () => {
+    const many = Array.from({ length: 1001 }, (_, index) => ({
+      ...WEB,
+      name: `p${String(index)}`,
+      uri: `file:///p${String(index)}/package.json`,
+    }));
+    const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+    harness.app.handleMessage({ state: state({ projects: [WEB, API, ...many] }), type: 'state' });
+    const posted = harness.posted.length;
+
+    assert.match(
+      harness.document.body.textContent ?? '',
+      /at most 1,000 projects\. Pick a project/u,
+    );
+    const updateAll = harness.document.querySelector<HTMLButtonElement>('[data-key="update-all"]');
+    const update = harness.document.querySelector<HTMLButtonElement>('[data-key="update:axios"]');
+    assert.equal(updateAll?.disabled, true);
+    assert.equal(update?.disabled, true);
+    updateAll?.click();
+    assert.equal(harness.posted.length, posted);
   });
 
   it('sends only the picked project with Consolidate all and a row Consolidate', () => {

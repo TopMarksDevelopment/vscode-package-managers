@@ -18,6 +18,7 @@ import {
   mountWebviewView,
   receiveWebviewMessage,
 } from '../../../../src/family/extension/webviewView';
+import { knownProjects } from '../../../../src/family/extension/knownProjects';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { formatCount } from '../../../../src/family/text';
 import type {
@@ -43,7 +44,7 @@ import { reportChanges, runChanges } from './changeRun';
 import type { ChangeOutcome } from './changeRun';
 import type { PackageLookup } from './installedPackages';
 import type { PlannedChange } from './installPlan';
-import { planConsolidation, planInstall, planUpdates } from './installPlan';
+import { changeTitle, planConsolidation, planInstall, planUpdates } from './installPlan';
 import { buildInstalledPackages } from './installedPackages';
 import type { Environment } from './npmrc';
 import { RegistryConfig } from './npmrc';
@@ -72,6 +73,7 @@ const INCLUDE_PRERELEASE_KEY = 'includePrerelease';
 const SEARCH_PAGE_SIZE = 20;
 const AUDIT_BATCH_SIZE = 100;
 
+const TRUST_REQUIRED_FOR_PACKAGES = 'Trust this workspace to change packages.';
 const TRUST_REQUIRED_FOR_SOURCES = 'Trust this workspace to change its registries.';
 
 export interface ProviderDependencies {
@@ -683,9 +685,15 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     projectUris: readonly string[],
     kind?: InstallSection,
   ): Promise<void> {
+    const projects = this.changeableProjects(projectUris);
+
+    if (!projects) {
+      return;
+    }
+
     const { plan, skipped } = planInstall({
       id,
-      projects: this.projectsFor(projectUris),
+      projects,
       version,
       ...(kind ? { kind } : {}),
     });
@@ -698,9 +706,9 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   }
 
   private async uninstall(id: string, projectUris: readonly string[]): Promise<void> {
-    const projects = this.projectsFor(projectUris);
+    const projects = this.changeableProjects(projectUris);
 
-    if (projects.length === 0) {
+    if (!projects) {
       return;
     }
 
@@ -720,49 +728,57 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   }
 
   private async update(ids: readonly string[], projectUris: readonly string[]): Promise<void> {
-    const projects = this.knownProjects(projectUris);
+    const projects = this.changeableProjects(projectUris);
 
     if (!projects) {
       return;
     }
 
-    await this.apply(
-      ids.length === 1
-        ? `Updating ${ids[0] ?? ''}`
-        : `Updating ${formatCount(ids.length, 'package')}`,
-      planUpdates({ ids, packages: this.installedPackages(), projects }),
-    );
+    const plan = planUpdates({ ids, packages: this.installedPackages(), projects });
+
+    if (plan.length === 0) {
+      this.dependencies.ui.showInformation(
+        'No updates are available for the selected packages in the selected projects.',
+      );
+      return;
+    }
+
+    await this.apply(changeTitle('Updating', plan), plan);
   }
 
   private async consolidate(ids: readonly string[], projectUris: readonly string[]): Promise<void> {
-    const projects = this.knownProjects(projectUris);
+    const projects = this.changeableProjects(projectUris);
 
     if (!projects) {
       return;
     }
 
-    await this.apply(
-      `Consolidating ${formatCount(ids.length, 'package')}`,
-      planConsolidation({ ids, packages: this.installedPackages(), projects }),
-    );
+    const plan = planConsolidation({ ids, packages: this.installedPackages(), projects });
+
+    if (plan.length === 0) {
+      this.dependencies.ui.showInformation(
+        'Nothing in the selected projects can be moved to the consolidated version.',
+      );
+      return;
+    }
+
+    await this.apply(changeTitle('Consolidating', plan), plan);
   }
 
   /**
-   * The projects a bulk change may touch: those the webview was showing, and only if every one is
-   * still in the latest discovery. A project that has gone means the view was out of date, so
-   * nothing runs rather than a guess at what was meant.
+   * The projects a change from the webview may touch. Trust is checked first, so an untrusted
+   * workspace hears that rather than anything about its projects; then every URI must be one the
+   * latest discovery found, or nothing runs.
    */
-  private knownProjects(projectUris: readonly string[]): ProjectSummary[] | undefined {
-    const projects = this.projectsFor(projectUris);
-
-    if (projects.length !== new Set(projectUris).size) {
-      this.dependencies.ui.showError(
-        'A selected project is no longer in the workspace. Refresh and try again.',
-      );
+  private changeableProjects(projectUris: readonly string[]): ProjectSummary[] | undefined {
+    if (!vscode.workspace.isTrusted) {
+      this.dependencies.ui.showWarning(TRUST_REQUIRED_FOR_PACKAGES);
       return undefined;
     }
 
-    return projects;
+    return knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
   }
 
   private async confirmAndRemoveSource(key: string): Promise<void> {
@@ -820,17 +836,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     await this.refresh();
   }
 
-  private projectsFor(uris: readonly string[]): ProjectSummary[] {
-    return this.projects.filter((project) => uris.includes(project.uri));
-  }
-
   /**
    * Runs each change through the project's own package manager, one at a time so two commands never
    * rewrite the same lockfile at once, then refreshes whatever the commands actually changed.
    */
   private async apply(title: string, plan: readonly PlannedChange[]): Promise<void> {
     if (!vscode.workspace.isTrusted) {
-      this.dependencies.ui.showWarning('Trust this workspace to change packages.');
+      this.dependencies.ui.showWarning(TRUST_REQUIRED_FOR_PACKAGES);
       return;
     }
 

@@ -1,5 +1,7 @@
 import type { DependencyKind, InstalledPackage, ProjectSummary } from '../shared/model';
 import type { InstallSection } from '../shared/messages';
+import { formatCount } from '../../../../src/family/text';
+import { canConsolidate } from '../shared/consolidation';
 import type { PackageChange } from './commands';
 
 export interface PlannedChange {
@@ -81,10 +83,7 @@ export function planConsolidation(request: {
   readonly projects: readonly ProjectSummary[];
 }): PlannedChange[] {
   return chosenInstalls(request).flatMap(({ install, name, project, target }) =>
-    target &&
-    install.kind !== 'peer' &&
-    !install.updateBlockedReason &&
-    install.declaredVersion !== target
+    target && install.kind !== 'peer' && canConsolidate(install, target)
       ? [{ change: { kind: install.kind, name, type: 'add', version: target }, project }]
       : [],
   );
@@ -105,4 +104,15 @@ function chosenInstalls(request: {
           : [];
       }),
     );
+}
+
+/**
+ * The progress title for a planned bulk change, named for what it will change rather than what was
+ * asked for: one package by name, more by how many.
+ */
+export function changeTitle(verb: string, plan: readonly PlannedChange[]): string {
+  const names = [...new Set(plan.map((entry) => entry.change.name))];
+  return names.length === 1
+    ? `${verb} ${names[0] ?? ''}`
+    : `${verb} ${formatCount(names.length, 'package')}`;
 }

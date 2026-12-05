@@ -1,3 +1,4 @@
+import { MAX_SCOPED_PROJECTS } from '../../../../src/family/projectScope';
 import type { PackageDetails, PackageManagerState, SearchResultItem } from './model';
 import { isValidPackageName, isValidVersion } from './names';
 
@@ -93,12 +94,12 @@ const REGISTRY_KEY = /^(?:registry|@[a-z0-9~][a-z0-9._~-]*:registry)$/u;
 const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>> = {
   addSource: () => true,
   consolidatePackages: (value) =>
-    isList(value.ids, isPackageName) && isList(value.projectUris, isUri),
+    isList(value.ids, isPackageName) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
   installPackage: (value) =>
     isPackageName(value.id) &&
     isVersion(value.version) &&
     (value.kind === undefined || isInstallSection(value.kind)) &&
-    isList(value.projectUris, isUri),
+    isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
   loadPackageDetails: (value) =>
     isRequestId(value.requestId) &&
     isPackageName(value.id) &&
@@ -116,8 +117,10 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
     (value.skip as number) >= 0 &&
     (value.skip as number) <= MAX_SKIP,
   setIncludePrerelease: (value) => typeof value.includePrerelease === 'boolean',
-  uninstallPackage: (value) => isPackageName(value.id) && isList(value.projectUris, isUri),
-  updatePackages: (value) => isList(value.ids, isPackageName) && isList(value.projectUris, isUri),
+  uninstallPackage: (value) =>
+    isPackageName(value.id) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
+  updatePackages: (value) =>
+    isList(value.ids, isPackageName) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
 };
 
 /**
@@ -159,8 +162,6 @@ function isRequestId(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
-function isList(value: unknown, isItem: (item: unknown) => boolean): boolean {
-  return (
-    Array.isArray(value) && value.length > 0 && value.length <= MAX_LIST && value.every(isItem)
-  );
+function isList(value: unknown, isItem: (item: unknown) => boolean, max = MAX_LIST): boolean {
+  return Array.isArray(value) && value.length > 0 && value.length <= max && value.every(isItem);
 }

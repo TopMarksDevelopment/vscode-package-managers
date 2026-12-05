@@ -49,6 +49,7 @@ import {
   renderStatusNotices,
   renderTabPanel,
   renderVulnerabilityBanner,
+  scopeUris,
   setProjectsSelected,
   setSearchPlaceholder,
   setToolbarVisibility,
@@ -374,19 +375,20 @@ export class PackageManagerApp {
       return container;
     }
 
+    const scope = this.bulkScope();
+
+    if ((kind === 'updates' || kind === 'vulnerable') && packages.length > 0 && scope.refused) {
+      container.append(notice(scope.refused, 'warning'));
+    }
+
     if (kind === 'updates' && packages.length > 0) {
       container.append(
         renderListHeading(
           formatCount(packages.length, 'update'),
           button(
             'Update all',
-            () =>
-              this.host.post({
-                ids: packages.map((installedPackage) => installedPackage.id),
-                projectUris: this.scopeUris(),
-                type: 'updatePackages',
-              }),
-            { disabled: !this.writable, key: 'update-all' },
+            () => this.postUpdate(packages.map((installedPackage) => installedPackage.id)),
+            { disabled: !this.writable || !!scope.refused, key: 'update-all' },
           ),
         ),
       );
@@ -425,10 +427,9 @@ export class PackageManagerApp {
         {
           iconFor: (key) => (key ? this.icons.get(key) : undefined),
           openPackage: (id, origin) => this.choosePackage(id, origin),
-          updatePackages: (ids) =>
-            this.host.post({ ids, projectUris: this.scopeUris(), type: 'updatePackages' }),
+          updatePackages: (ids) => this.postUpdate(ids),
         },
-        this.writable,
+        this.writable && !scope.refused,
       ),
     );
     return container;
@@ -471,8 +472,6 @@ export class PackageManagerApp {
         {
           iconFor: (key) => (key ? this.icons.get(key) : undefined),
           openPackage: (id) => this.choosePackage(id, 'browse'),
-          updatePackages: (ids) =>
-            this.host.post({ ids, projectUris: this.scopeUris(), type: 'updatePackages' }),
         },
       ),
     );
@@ -695,14 +694,18 @@ export class PackageManagerApp {
     return installedPackage.installs.filter((install) => this.inProjectScope(install));
   }
 
-  /**
-   * The projects an update is sent for: the one the picker names, or every project. The host changes
-   * no other project, so an action never reaches further than the list it was taken from.
-   */
-  private scopeUris(): string[] {
-    return this.ui.projectFilter
-      ? [this.ui.projectFilter]
-      : (this.state?.projects ?? []).map((project) => project.uri);
+  /** The projects an update goes to, or why none is offered (see `scopeUris`). */
+  private bulkScope(): { readonly refused?: string; readonly uris: string[] } {
+    const scope = scopeUris(this.ui.projectFilter, this.state?.projects ?? []);
+    return 'refused' in scope ? { refused: scope.refused, uris: [] } : scope;
+  }
+
+  private postUpdate(ids: string[]): void {
+    const { refused, uris } = this.bulkScope();
+
+    if (!refused) {
+      this.host.post({ ids, projectUris: uris, type: 'updatePackages' });
+    }
   }
 
   private inProjectScope(install: PackageInstall): boolean {

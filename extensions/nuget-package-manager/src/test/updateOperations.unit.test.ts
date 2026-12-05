@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { planUpdateOperations } from '../extension/packages/updateOperations';
+import {
+  planUpdateOperations,
+  updateNeedsConfirmation,
+} from '../extension/packages/updateOperations';
 import type { InstalledPackage, PackageInstall } from '../shared/model';
 
 const APP = 'file:///src/App/App.csproj';
@@ -106,5 +109,27 @@ describe('planUpdateOperations', () => {
       planUpdateOperations({ ids: ['Serilog'], packages: odd, projectLocations: [APP, WORKER] }),
       [],
     );
+  });
+});
+
+describe('updateNeedsConfirmation', () => {
+  it('asks before more than one operation, and writes a single one at once', () => {
+    // Today's rule, kept as it is; whether one operation across projects should ask is open.
+    const one = planUpdateOperations({
+      ids: ['Serilog'],
+      packages,
+      projectLocations: [APP, WORKER],
+    });
+    const two = planUpdateOperations({
+      ids: ['Serilog'],
+      packages,
+      projectLocations: [APP, WORKER, TESTS],
+    });
+
+    assert.equal(one.length, 1);
+    assert.equal(updateNeedsConfirmation(one), false);
+    assert.equal(two.length, 2);
+    assert.equal(updateNeedsConfirmation(two), true);
+    assert.equal(updateNeedsConfirmation([]), false);
   });
 });

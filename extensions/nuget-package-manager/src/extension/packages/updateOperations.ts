@@ -41,3 +41,13 @@ export function planUpdateOperations(request: {
       }));
     });
 }
+
+/**
+ * Whether an update asks before writing. Today: only when it is more than one operation (several
+ * packages, or one package moving to different versions); a single operation is written at once,
+ * even across several projects. A change through a shared version file always asks, whatever this
+ * says, since it reaches projects outside the choice.
+ */
+export function updateNeedsConfirmation(operations: readonly PackageOperation[]): boolean {
+  return operations.length > 1;
+}

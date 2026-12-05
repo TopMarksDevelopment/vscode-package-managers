@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { planConsolidation, planInstall, planUpdates } from '../extension/installPlan';
+import { changeTitle, planConsolidation, planInstall, planUpdates } from '../extension/installPlan';
 import type {
   DependencyKind,
   InstalledPackage,
@@ -183,6 +183,29 @@ describe('planUpdates and planConsolidation', () => {
     assert.deepEqual(
       planConsolidation({ ids: ['left-pad'], packages: odd, projects: [web, api, tools] }),
       [],
+    );
+  });
+});
+
+describe('changeTitle', () => {
+  const web = project('web', 'runtime');
+  const api = project('api', 'runtime');
+
+  function change(name: string, where: ProjectSummary) {
+    return {
+      change: { kind: 'runtime' as const, name, type: 'add' as const, version: '2.0.0' },
+      project: where,
+    };
+  }
+
+  it('names what the plan changes, not what was asked for', () => {
+    assert.equal(
+      changeTitle('Updating', [change('left-pad', web), change('left-pad', api)]),
+      'Updating left-pad',
+    );
+    assert.equal(
+      changeTitle('Consolidating', [change('left-pad', web), change('react', api)]),
+      'Consolidating 2 packages',
     );
   });
 });
