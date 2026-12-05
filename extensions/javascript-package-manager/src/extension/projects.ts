@@ -138,6 +138,7 @@ export async function discoverProjects(
       ),
       relativePath,
       uri: manifestLocation,
+      ...(parsed.vscodeEngine === undefined ? {} : { vscodeEngine: parsed.vscodeEngine }),
       ...(choice.blockedReason ? { writeBlockedReason: choice.blockedReason } : {}),
     });
   }

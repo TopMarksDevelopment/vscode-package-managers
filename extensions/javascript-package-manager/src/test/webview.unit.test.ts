@@ -618,6 +618,83 @@ describe('JavaScript PackageManagerApp', () => {
     );
   });
 
+  describe("@types/vscode above a project's engine", () => {
+    const TYPES = installedPackage({
+      id: '@types/vscode',
+      installs: [
+        {
+          baseline: '1.110.0',
+          baselineSource: 'lockfile',
+          kind: 'development',
+          projectName: 'web',
+          projectUri: WEB.uri,
+          range: '^1.110.0',
+          updateCapNote:
+            '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in web allows 1.116, so 1.116.1 is offered instead.',
+          updateVersion: '1.116.1',
+          vulnerabilities: [],
+        },
+      ],
+      latestVersion: '1.120.0',
+      ranges: ['^1.110.0'],
+      updateVersion: '1.116.1',
+    });
+    const TYPES_DETAILS: PackageDetails = {
+      engineLimit: { allows: '1.116', project: 'web' },
+      id: '@types/vscode',
+      selected: { ...(DETAILS.selected as PackageVersionDetails), version: '1.120.0' },
+      versions: [
+        {
+          deprecated: false,
+          needsVsCode: '1.120',
+          prerelease: false,
+          tags: ['latest'],
+          version: '1.120.0',
+        },
+        { deprecated: false, prerelease: false, tags: [], version: '1.116.1' },
+        { deprecated: false, prerelease: false, tags: [], version: '1.110.0' },
+      ],
+    };
+
+    it('offers the capped version on the row and says why the latest is not offered', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [TYPES] }), type: 'state' });
+
+      assert.equal(texts(harness, '.version.target')[0], '1.116.1');
+      assert.match(texts(harness, '.row-note')[0] ?? '', /1\.120\.0 needs VS Code 1\.120/u);
+    });
+
+    it('lists a version above the engine marked, and says so when it is chosen', () => {
+      const harness = mount({
+        projectFilter: '',
+        query: '',
+        selectedId: '@types/vscode',
+        tab: 'installed',
+      });
+      harness.app.handleMessage({ state: state({ packages: [TYPES] }), type: 'state' });
+      const request = harness.posted.find((message) => message.type === 'loadPackageDetails');
+
+      if (request?.type !== 'loadPackageDetails') {
+        assert.fail('details were not requested');
+      }
+
+      harness.app.handleMessage({
+        details: TYPES_DETAILS,
+        requestId: request.requestId,
+        type: 'packageDetails',
+      });
+
+      assert.deepEqual(texts(harness, '[data-key="details-version"] option'), [
+        '1.120.0 (latest, needs VS Code 1.120)',
+        '1.116.1',
+        '1.110.0 (installed)',
+      ]);
+      assert.deepEqual(texts(harness, '.version-picker + [role="note"]'), [
+        '1.120.0 needs VS Code 1.120; engines.vscode in web allows 1.116.',
+      ]);
+    });
+  });
+
   it('hides prerelease versions in the picker unless included', () => {
     const harness = mount({ projectFilter: '', query: '', selectedId: 'axios', tab: 'installed' });
     harness.app.handleMessage({ state: state(), type: 'state' });
