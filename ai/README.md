@@ -8,7 +8,6 @@ every agent should read first; this folder holds the supporting material it poin
 ```text
 ai/
 ├── README.md         — this file
-├── skills/            — reusable procedures (for example, cutting a release)
 ├── instructions/       — task-specific instruction sets that don't fit the
 │                        "skill" shape (one-off or situational guidance)
 └── memories/           — durable, shared agent memory — facts worth
@@ -23,8 +22,9 @@ ai/
   every session — architectural decisions, gotchas, "don't do X because Y happened" notes. It is not
   a scratchpad and not a log; keep entries current, remove or correct ones that go stale rather than
   layering corrections on top.
-- **`skills/`** entries should be self-contained enough that an agent with no other context can
-  follow them — name the files/commands involved explicitly rather than assuming prior conversation.
+- **Skills** (reusable procedures, such as cutting a release) have no folder yet. If one is added,
+  it goes in `skills/` and should be self-contained enough that an agent with no other context can
+  follow it — name the files/commands involved explicitly rather than assuming prior conversation.
 - If something belongs to a human audience (user guidance, an architecture decision or a contributor
   runbook) it belongs in `docs/`, not here.
 
