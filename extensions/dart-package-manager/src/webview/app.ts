@@ -18,6 +18,15 @@ import {
 } from '../../../../src/family/webview/chrome';
 import type { TabDefinition } from '../../../../src/family/webview/chrome';
 import { button, el } from '../../../../src/family/webview/dom';
+import {
+  allHeld,
+  heldReason,
+  pruneSelection,
+  renderHoldControl,
+  renderRowSelect,
+  renderSelectionActions,
+  withHoldControl,
+} from '../../../../src/family/webview/selection';
 import { applyDetailsAnswer, applySearchAnswer } from '../../../../src/family/webview/requests';
 import type {
   DetailsState as SharedDetailsState,
@@ -116,6 +125,8 @@ export class PackageManagerApp {
   private readonly searchAfterPause = createDebouncer();
   private readonly tabStrip = createTabStripState();
   private selection = new Set<string>();
+  /** The packages chosen on Updates; checked against the list each time it is drawn. */
+  private chosenUpdates = new Set<string>();
   private state: PackageManagerState | undefined;
   private readonly toolbar: HTMLElement;
   private ui: PersistedUiState;
@@ -354,6 +365,7 @@ export class PackageManagerApp {
     )?.lockStale;
 
     return (
+      heldReason(install.held) ??
       this.projectReason(install) ??
       install.changeBlockedReason ??
       (install.updateRoute === 'within' ? stale : undefined) ??
@@ -365,6 +377,12 @@ export class PackageManagerApp {
 
   /** Why an install's lock cannot be moved within its constraint by Update all, or undefined. */
   private lockMoveBlock(install: PackageInstall): string | undefined {
+    const held = heldReason(install.held);
+
+    if (held) {
+      return held;
+    }
+
     if (install.updateRoute !== 'within' && install.lockUpdateVersion === undefined) {
       return 'Its update is outside the constraint, and Update all moves only within it.';
     }
@@ -378,7 +396,7 @@ export class PackageManagerApp {
 
   /** Why one marked install cannot be moved to the target version, or undefined. */
   private consolidateBlock = (install: PackageInstall): string | undefined =>
-    consolidationBlock(install, this.projectReason(install));
+    heldReason(install.held) ?? consolidationBlock(install, this.projectReason(install));
 
   /** Listed only when a project in scope has something to move, so a filter never shows a no-op. */
   private isConsolidationCandidate(entry: InstalledPackage): boolean {
@@ -508,9 +526,37 @@ export class PackageManagerApp {
         this.change,
         this.updateBlock,
         this.consolidateBlock,
+        kind === 'updates' ? (entry) => this.renderChoice(entry) : undefined,
       ),
     );
     return container;
+  }
+
+  /** A row's tick box on Updates, for a package Update all would move; none for a held one. */
+  private renderChoice(entry: InstalledPackage): HTMLElement | undefined {
+    const installs = this.scopedInstalls(entry).filter((install) => install.updateVersion);
+
+    return installs.some((install) => !this.lockMoveBlock(install)) && !allHeld(installs)
+      ? renderRowSelect(
+          entry.id,
+          this.chosenUpdates.has(entry.id),
+          (checked) => this.chooseUpdates([entry.id], checked),
+          !this.change.writable,
+          entry.name,
+        )
+      : undefined;
+  }
+
+  private chooseUpdates(ids: readonly string[], selected: boolean): void {
+    for (const id of ids) {
+      if (selected) {
+        this.chosenUpdates.add(id);
+      } else {
+        this.chosenUpdates.delete(id);
+      }
+    }
+
+    this.render();
   }
 
   /**
@@ -527,6 +573,20 @@ export class PackageManagerApp {
     const nothingToMove = movable.length === 0;
     const change = this.change;
     const { writable } = change;
+    // A package can be chosen when Update all would move it; a held one cannot (see holds.ts).
+    const movableIn = (ids: ReadonlySet<string>): string[] => [
+      ...new Set(
+        movable
+          .filter((install) =>
+            packages.some((entry) => ids.has(entry.id) && entry.installs.includes(install)),
+          )
+          .map((install) => install.projectUri),
+      ),
+    ];
+    const choosable = packages
+      .filter((entry) => this.scopedInstalls(entry).some((install) => movable.includes(install)))
+      .map((entry) => entry.id);
+    this.chosenUpdates = pruneSelection(this.chosenUpdates, choosable);
     const message = !writable
       ? undefined
       : nothingToMove
@@ -542,6 +602,19 @@ export class PackageManagerApp {
         el(
           'span',
           { className: 'heading-actions' },
+          ...renderSelectionActions({
+            choosable,
+            disabled: !writable,
+            onSelect: (ids, selected) => this.chooseUpdates(ids, selected),
+            onUpdateSelected: (ids) =>
+              this.host.post({
+                ids,
+                lockOnly: true,
+                projectUris: movableIn(new Set(ids)),
+                type: 'updatePackages',
+              }),
+            selected: this.chosenUpdates,
+          }),
           message
             ? renderInfoButton({
                 ...note,
@@ -556,7 +629,7 @@ export class PackageManagerApp {
             'Update all',
             () =>
               this.host.post({
-                ids: packages.map((entry) => entry.id),
+                ids: choosable,
                 lockOnly: true,
                 projectUris: [...new Set(movable.map((install) => install.projectUri))],
                 type: 'updatePackages',
@@ -727,7 +800,31 @@ export class PackageManagerApp {
 
   private renderDetails(state: PackageManagerState, details: DetailsState): HTMLElement {
     const installed = state.packages.find((entry) => entry.id === details.id);
+    const shown = installed ? this.scopedInstalls(installed) : [];
+    const hold =
+      shown.length > 0
+        ? renderHoldControl({
+            disabled: false,
+            id: details.id,
+            installs: shown,
+            onHold: (held) =>
+              this.host.post({
+                held,
+                id: details.id,
+                projectUris: [...new Set(shown.map((install) => install.projectUri))],
+                type: 'setHold',
+              }),
+          })
+        : undefined;
 
+    return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
+  }
+
+  private renderDetailsSection(
+    state: PackageManagerState,
+    details: DetailsState,
+    installed: InstalledPackage | undefined,
+  ): HTMLElement {
     return renderDetails(
       {
         advisoriesOpen: this.disclosures.isOpen('advisories'),

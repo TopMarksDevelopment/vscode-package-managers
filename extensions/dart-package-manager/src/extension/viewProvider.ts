@@ -7,6 +7,8 @@ import {
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
 import type { AuditResult } from '../../../../src/family/extension/auditResults';
+import { HoldStore } from '../../../../src/family/extension/holds';
+import { knownProjects } from '../../../../src/family/extension/knownProjects';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
 import { formatCount } from '../../../../src/family/text';
@@ -127,6 +129,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private dartProbe = 0;
   private defaultRoute: DefaultRoute = defaultRepositoryOf({});
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: HoldStore;
   private detailsController: AbortController | undefined;
   private discovery: Discovery = {
     declarations: new Map(),
@@ -178,6 +181,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: vscodeUserInteraction,
       ...dependencies,
     };
+    this.holds = new HoldStore(this.dependencies.state, (name) => name);
   }
 
   private get includePrerelease(): boolean {
@@ -341,6 +345,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query, message.skip);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
@@ -353,6 +359,41 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'consolidatePackages':
         return this.consolidate(message.ids, message.projectUris);
     }
+  }
+
+  /**
+   * Holds or releases a package in projects the host knows. Only the workspace's own storage changes,
+   * so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    const projects = knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
+
+    if (!projects) {
+      return;
+    }
+
+    const refused = await this.holds.set(
+      projects.map((project) => project.uri),
+      id,
+      held,
+    );
+
+    if (refused) {
+      this.dependencies.ui.showError(refused);
+    }
+
+    await this.postState();
+  }
+
+  /** Members of a pub workspace share its pubspec.lock, so a hold covers them all. */
+  private readonly shareGroup = (projectUri: string): string =>
+    this.projects.find((project) => project.uri === projectUri)?.workspace?.uri ?? projectUri;
+
+  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
+  private changeablePackages(): InstalledPackage[] {
+    return this.holds.without(this.installedPackages(), this.shareGroup);
   }
 
   private installedPackages(
@@ -462,6 +503,11 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return true;
   }
 
+  /** For Update and Consolidate, which a hold blocks: held installs are left out of the plan. */
+  private changeContext(): PlanContext {
+    return { ...this.planContext(), packages: this.changeablePackages() };
+  }
+
   private planContext(): PlanContext {
     return {
       hostedSources: this.discovery.hostedSources,
@@ -533,7 +579,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    const plan = planUpdate(this.planContext(), { ids, lockOnly, projectUris });
+    const plan = planUpdate(this.changeContext(), { ids, lockOnly, projectUris });
     const title =
       ids.length === 1
         ? `Updating ${ids[0] ?? ''}`
@@ -558,7 +604,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    const plan = planConsolidate(this.planContext(), { ids, projectUris });
+    const plan = planConsolidate(this.changeContext(), { ids, projectUris });
     const title =
       ids.length === 1
         ? `Consolidating ${ids[0] ?? ''}`
@@ -742,7 +788,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ...(operation ? { operation } : {}),
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.installedPackages(),
+      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
       projects: this.projects,
       sources: buildSources({
         accessProblem: (url) => this.dependencies.repositories.accessProblem(url),

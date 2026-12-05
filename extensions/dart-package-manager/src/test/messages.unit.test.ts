@@ -17,6 +17,7 @@ describe('messages from the Dart webview', () => {
       { id: '__proto__', projectUris: ['file:///a'], type: 'uninstallPackage' },
       { ids: ['http', 'path'], lockOnly: true, projectUris: ['file:///a'], type: 'updatePackages' },
       { ids: [], lockOnly: false, projectUris: [], type: 'updatePackages' },
+      { held: true, id: 'http', projectUris: ['file:///a'], type: 'setHold' },
       { ids: ['http'], projectUris: ['file:///a'], type: 'consolidatePackages' },
     ]) {
       assert.equal(isWebviewToExtensionMessage(message), true, JSON.stringify(message));
@@ -57,6 +58,10 @@ describe('messages from the Dart webview', () => {
       { id: 'http', projectUris: Array(1001).fill('file:///a'), type: 'uninstallPackage' },
       { includePrerelease: 'yes', type: 'setIncludePrerelease' },
       { ids: ['http'], projectUris: [], type: 'updatePackages' },
+      { held: 1, id: 'http', projectUris: ['file:///a'], type: 'setHold' },
+      { held: true, id: '--major-versions', projectUris: ['file:///a'], type: 'setHold' },
+      { held: true, id: 'http', projectUris: 'file:///a', type: 'setHold' },
+      { extra: 1, held: true, id: 'http', projectUris: ['file:///a'], type: 'setHold' },
       { ids: ['http'], lockOnly: 'true', projectUris: [], type: 'updatePackages' },
       { ids: 'http', projectUris: [], type: 'consolidatePackages' },
       { ids: ['http'], projectUris: [], tool: 'flutter', type: 'consolidatePackages' },
