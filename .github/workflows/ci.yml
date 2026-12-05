@@ -117,6 +117,12 @@ jobs:
       - name: Run Extension Host tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: xvfb-run -a npm test
+      # The same suite on the oldest VS Code the manifests declare (`engines.vscode`), which the
+      # latest-version run above never exercises. Part of this already-required job, so it adds no
+      # check of its own. `pretest` rebuilds, which is cheap beside the download of VS Code.
+      - name: Run Extension Host tests on the oldest supported VS Code
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: xvfb-run -a npm test -- --code-version "$(node scripts/vscode-floor.mjs)"
       # The checks above ran the Composer suites against the runner's own Composer. Composer's files
       # and output differ between its versions, so each version in scripts/composer-versions.json is
       # run here too, on a pinned PHP 8.4, where Composer 2.7 prints deprecation notices around
