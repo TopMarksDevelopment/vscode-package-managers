@@ -67,8 +67,10 @@ The filter button in the view's title bar, beside Refresh, hides the search box,
 and **Include prerelease**, or shows them again. The project picker appears when the workspace has
 more than one project.
 
-Projects are every `go.mod` outside `vendor/`, `node_modules`, `.git` and `testdata`, up to 1,000.
-Reading needs neither Go nor a network: `go.mod`, `go.sum` and `go.work` are read by the extension.
+Projects are every `go.mod` outside `vendor/`, `testdata`,
+[the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+and what your excludes hide, up to 1,000. Reading needs neither Go nor a network: `go.mod`, `go.sum`
+and `go.work` are read by the extension.
 
 ## Your Go configuration
 

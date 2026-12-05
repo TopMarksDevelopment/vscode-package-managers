@@ -12,8 +12,9 @@ The first release. Every tab and rule is described in the [user guide](../../doc
 
 #### See what you use
 
-- Every `.csproj`, `.fsproj` and `.vbproj` in your workspace folders, with `PackageReference`
-  entries from every `ItemGroup`, and central package management through `Directory.Packages.props`,
+- Every `.csproj`, `.fsproj` and `.vbproj` in your workspace folders, outside build and vendor
+  folders and what your `files.exclude` and `search.exclude` hide, with `PackageReference` entries
+  from every `ItemGroup`, and central package management through `Directory.Packages.props`,
   `VersionOverride` and `GlobalPackageReference`.
 - **Installed**, with each package's version, and **Sources**: every enabled and disabled NuGet
   source, with the file that declares it.

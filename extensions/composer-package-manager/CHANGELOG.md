@@ -13,7 +13,8 @@ The first release. Every tab and rule is described in the
 
 #### See what you use
 
-- Every `composer.json` in your workspace folders.
+- Every `composer.json` in your workspace folders, outside build and vendor folders and what your
+  `files.exclude` and `search.exclude` hide.
 - **Installed**, with the version `composer.lock` records, or the constraint when there is no lock.
 - **Sources**: each project's repositories, your global ones and Packagist, which **Choose
   projects…** switches off or on per project.

@@ -23,10 +23,13 @@ Flutter SDK's own Dart), in a trusted workspace only.
   `dependency_overrides` overrides it, or the repository it comes from when that is not pub.dev.
 - **Projects** are every `pubspec.yaml` that has a `name`, outside the folders that hold copies of
   other packages (`.dart_tool`, `build`, `.pub-cache`, Flutter's `.symlinks` and `ephemeral`
-  folders). A **pub workspace** is read as pub reads it: the root's `workspace` entries (folders, or
-  globs with `*`), nested workspaces, members that say `resolution: workspace`, and the one
-  `pubspec.lock` at the root. A `pubspec_overrides.yaml` beside a pubspec is applied as pub applies
-  it. A **Flutter project** is one that, or a member of whose workspace, depends on the Flutter SDK.
+  folders),
+  [the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+  and what your excludes hide. A **pub workspace** is read as pub reads it: the root's `workspace`
+  entries (folders, or globs with `*`), nested workspaces, members that say `resolution: workspace`,
+  and the one `pubspec.lock` at the root. A `pubspec_overrides.yaml` beside a pubspec is applied as
+  pub applies it. A **Flutter project** is one that, or a member of whose workspace, depends on the
+  Flutter SDK.
 - **The version shown is what the lock says.** A library often has no `pubspec.lock`, and then its
   rows show their constraints.
 - **Vulnerable** lists the packages whose locked version an advisory covers, with its severity and

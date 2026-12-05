@@ -28,10 +28,11 @@ carries none.
 
 ## Finding projects
 
-A project is a `go.mod` with a `module` directive, outside `vendor/`, `node_modules/`, `.git/` and
-`testdata/`. At most 1,000 are read; past that the view says so. Only workspace folders and files on
-this machine's disk (`file:` locations) are read, through the family's `localFolders` and
-`localFolderPaths`.
+A project is a `go.mod` with a `module` directive, outside `vendor/`, `testdata/`, the folders every
+manager skips and what the user's `files.exclude` and `search.exclude` hide (the family's
+`findWorkspaceFiles`); a `go.work` is found whatever those settings say. At most 1,000 are read;
+past that the view says so. Only workspace folders and files on this machine's disk (`file:`
+locations) are read, through the family's `localFolders` and `localFolderPaths`.
 
 - **Workspaces.** A `go.work` inside the workspace folder makes the modules it `use`s its members. A
   `use` that is absolute, leaves the workspace folder or names a folder with no `go.mod` is named

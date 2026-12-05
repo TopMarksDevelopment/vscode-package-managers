@@ -17,7 +17,10 @@ made, how sources are managed, and what the startup checks do. Start with the
 
 ## What the view shows
 
-- Discovers `.csproj`, `.fsproj` and `.vbproj` files in single-root and multi-root workspaces.
+- Discovers `.csproj`, `.fsproj` and `.vbproj` files in single-root and multi-root workspaces,
+  outside `bin/`, `obj/`,
+  [the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+  and what your excludes hide.
 - Reads package references from every `ItemGroup`, including conditional groups, nested `Version`
   elements, `VersionOverride`, MSBuild property versions and `GlobalPackageReference` items, and
   lists references inherited from the nearest `Directory.Build.props`.

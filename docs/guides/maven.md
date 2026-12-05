@@ -24,9 +24,10 @@ files it changes are `pom.xml` files in your workspace, with its own editor, whe
   and the POM that sets it, the `dependencyManagement` that manages it (this project's, a parent in
   the workspace, or a parent from Maven Central), or the BOM it came from and the import that
   brought it in. **Open** goes to that line when it is in your workspace.
-- **Projects** are every `pom.xml` outside `target/`, `.git/`, `node_modules/` and `.mvn/`, and
-  outside a project's own `src/` folder, where test POMs live. A project shows the aggregator that
-  lists it as a module.
+- **Projects** are every `pom.xml` outside `target/`, `.mvn/`,
+  [the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+  and what your excludes hide, and outside a project's own `src/` folder, where test POMs live. A
+  project shows the aggregator that lists it as a module.
 - **Parents are found as Maven finds them**: at `relativePath` (`../pom.xml` by default) when the
   coordinates there match, and otherwise from Maven Central or the repositories your own Maven
   settings name. A dependency inherited from a parent is listed on each project that inherits it,

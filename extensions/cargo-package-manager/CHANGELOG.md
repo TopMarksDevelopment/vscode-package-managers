@@ -12,7 +12,8 @@ The first release. Every tab and rule is described in the [user guide](../../doc
 
 #### See what you use
 
-- Every `Cargo.toml` in your workspace folders, with workspaces read as Cargo reads them.
+- Every `Cargo.toml` in your workspace folders, outside build and vendor folders and what your
+  `files.exclude` and `search.exclude` hide, with workspaces read as Cargo reads them.
 - **Installed**, with the version `Cargo.lock` records, or the requirement when there is no lock.
 - **Sources**: crates.io and every registry your Cargo configuration declares. **Add registry** and
   **Remove** edit a sparse registry in a workspace's `.cargo/config.toml`.

@@ -33,7 +33,9 @@ change ends; it is where Poetry clones a git dependency to read it.
 - **The version shown is what a lock says**, for the project and the table the dependency is
   declared in. A requirements file has no lock, so a line that pins one version (`==1.2.3`) shows
   that version and any other shows its requirement. **What is installed in an environment is never
-  read**: a folder that holds a `pyvenv.cfg` is skipped whatever it is called.
+  read**: a folder that holds a `pyvenv.cfg` is skipped whatever it is called, as are build output,
+  [the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+  and what your excludes hide.
 - **Vulnerable** lists the packages whose version in use has a known vulnerability, from
   [OSV](https://osv.dev) (its PyPI ecosystem), with the worst severity; a banner on the other tabs
   says how many. A package that could not be checked is **named, never read as clean**: one with no

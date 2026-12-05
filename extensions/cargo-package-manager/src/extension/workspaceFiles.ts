@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 
 import { readTextUpTo } from '../../../../src/family/extension/fileText';
+import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
 import { MAX_MANIFESTS } from './projects';
 
 /** Build output and vendored sources are skipped up front: each holds Cargo.toml files of crates. */
-const EXCLUDED = '**/{target,vendor,node_modules,.git}/**';
+const EXCLUDED = ['target', 'vendor'];
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
@@ -15,7 +16,10 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   // can list, still has an `fsPath`, and its files would be taken for local ones.
   async findManifests() {
     // One more than is read, so a repository with too many is noticed rather than cut silently.
-    const uris = await vscode.workspace.findFiles('**/Cargo.toml', EXCLUDED, MAX_MANIFESTS + 1);
+    const uris = await findWorkspaceFiles('**/Cargo.toml', {
+      excludedFolders: EXCLUDED,
+      maxResults: MAX_MANIFESTS + 1,
+    });
     return uris.filter((uri) => uri.scheme === 'file').map((uri) => uri.toString());
   },
 

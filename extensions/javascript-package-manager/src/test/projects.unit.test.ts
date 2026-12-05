@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { discoverProjects } from '../extension/projects';
+import { discoverProjects, MAX_PROJECTS } from '../extension/projects';
 import type { WorkspaceFiles } from '../extension/projects';
 
 /** An in-memory workspace with POSIX paths and `/repo` as the only workspace folder. */
@@ -62,6 +62,38 @@ describe('discoverProjects', () => {
       ],
     );
     assert.equal(projects[1]?.relativePath, 'packages/web/package.json');
+  });
+
+  it('reads no more than its cap of manifests, and says so when there are more', async () => {
+    const files: Record<string, string> = {};
+
+    for (let index = 0; index <= MAX_PROJECTS; index += 1) {
+      files[`/repo/p${String(index).padStart(4, '0')}/package.json`] = manifest({});
+    }
+
+    const { projects, warnings } = await discoverProjects(workspace(files), 'npm');
+
+    assert.equal(projects.length, MAX_PROJECTS);
+    assert.equal(
+      projects.at(-1)?.relativePath,
+      `p${String(MAX_PROJECTS - 1).padStart(4, '0')}/package.json`,
+    );
+    assert.deepEqual(warnings, [
+      'The workspace has more than 1000 package.json files; only the first 1000 are read.',
+    ]);
+  });
+
+  it('says nothing about the cap when the workspace is within it', async () => {
+    const files: Record<string, string> = {};
+
+    for (let index = 0; index < MAX_PROJECTS; index += 1) {
+      files[`/repo/p${String(index).padStart(4, '0')}/package.json`] = manifest({});
+    }
+
+    const { projects, warnings } = await discoverProjects(workspace(files), 'npm');
+
+    assert.equal(projects.length, MAX_PROJECTS);
+    assert.deepEqual(warnings, []);
   });
 
   it('names a project after its folder when the manifest has no name', async () => {

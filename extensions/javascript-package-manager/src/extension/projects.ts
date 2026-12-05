@@ -40,6 +40,9 @@ export interface WorkspaceFiles {
   writeText(location: string, text: string): Promise<void>;
 }
 
+/** More package.json files than any real repository has; the search asks for one more, to notice. */
+export const MAX_PROJECTS = 1000;
+
 export interface Discovery {
   readonly projects: readonly ProjectSummary[];
   readonly warnings: readonly string[];
@@ -56,7 +59,13 @@ export async function discoverProjects(
   const warnings: string[] = [];
   const projects: ProjectSummary[] = [];
 
-  for (const manifestLocation of manifests) {
+  if (manifests.length > MAX_PROJECTS) {
+    warnings.push(
+      `The workspace has more than ${String(MAX_PROJECTS)} package.json files; only the first ${String(MAX_PROJECTS)} are read.`,
+    );
+  }
+
+  for (const manifestLocation of manifests.slice(0, MAX_PROJECTS)) {
     const text = await files.readText(manifestLocation);
 
     if (text === undefined) {

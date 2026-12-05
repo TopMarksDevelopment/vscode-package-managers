@@ -1,16 +1,17 @@
 import * as vscode from 'vscode';
 
+import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
 
 /** The search skips vendor trees up front: walking an installed tree is slow and finds nothing. */
-const EXCLUDED = '**/{node_modules,vendor,.git,out,dist,build,coverage}/**';
+const EXCLUDED = ['vendor', 'out', 'dist', 'build', 'coverage'];
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
   displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
 
   async findManifests() {
-    const uris = await vscode.workspace.findFiles('**/composer.json', EXCLUDED);
+    const uris = await findWorkspaceFiles('**/composer.json', { excludedFolders: EXCLUDED });
     // Only files on this machine's disk: a project is run in its folder's `fsPath`, and a workspace
     // folder of another scheme, which a committed `.code-workspace` can list, still has one
     // (`x-any:/` gives `/`) that is not the project's.
