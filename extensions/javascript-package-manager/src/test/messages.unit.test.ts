@@ -28,6 +28,7 @@ describe('isWebviewToExtensionMessage', () => {
         type: 'updatePackages',
       },
       { ids: ['lodash'], projectUris: ['file:///app/package.json'], type: 'consolidatePackages' },
+      { held: true, id: 'lodash', projectUris: ['file:///app/package.json'], type: 'setHold' },
     ];
 
     for (const message of valid) {
@@ -73,6 +74,9 @@ describe('isWebviewToExtensionMessage', () => {
       { ids: ['lodash'], projectUris: ['x'.repeat(4097)], type: 'updatePackages' },
       { ids: ['lodash'], type: 'consolidatePackages' },
       { ids: ['lodash'], projectUris: 'file:///a', type: 'consolidatePackages' },
+      { held: 'yes', id: 'lodash', projectUris: ['file:///a'], type: 'setHold' },
+      { held: true, id: '$(calc)', projectUris: ['file:///a'], type: 'setHold' },
+      { held: true, id: 'lodash', projectUris: [], type: 'setHold' },
       { includePrerelease: 'yes', type: 'setIncludePrerelease' },
       { available: 1, shown: false, type: 'filtersState' },
       { available: true, type: 'filtersState' },

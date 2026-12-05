@@ -19,6 +19,7 @@ import {
   receiveWebviewMessage,
 } from '../../../../src/family/extension/webviewView';
 import { knownProjects } from '../../../../src/family/extension/knownProjects';
+import { HoldStore } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { formatCount } from '../../../../src/family/text';
 import type {
@@ -90,6 +91,7 @@ export interface ProviderDependencies {
 
 export class PackageManagerViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: HoldStore;
   private readonly queue = new SerialQueue();
   private detailsController: AbortController | undefined;
   private latestRefresh: Promise<void> | undefined;
@@ -130,6 +132,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: dependencies.ui ?? vscodeUserInteraction,
       userNpmrc: dependencies.userNpmrc ?? defaultUserNpmrc,
     };
+    this.holds = new HoldStore(this.dependencies.state, (name) => name);
     this.registry = this.dependencies.createRegistry(RegistryConfig.DEFAULT);
   }
 
@@ -479,6 +482,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query, message.skip);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
@@ -487,6 +492,40 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'updatePackages':
         return this.update(message.ids, message.projectUris);
     }
+  }
+
+  /**
+   * Holds or releases a package in projects the host knows. Only the workspace's own storage changes,
+   * so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    const projects = knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
+
+    if (!projects) {
+      return;
+    }
+
+    const refused = await this.holds.set(
+      projects.map((project) => project.uri),
+      id,
+      held,
+    );
+
+    if (refused) {
+      this.dependencies.ui.showError(refused);
+    }
+
+    await this.postState();
+  }
+
+  /** Each package.json is changed by its own command, so a hold covers only its own project. */
+  private readonly shareGroup = (projectUri: string): string => projectUri;
+
+  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
+  private changeablePackages(): InstalledPackage[] {
+    return this.holds.without(this.installedPackages(), this.shareGroup);
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -498,7 +537,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return {
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: this.installedPackages(),
+      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
       projects: this.projects,
       sources: this.sources,
       status: this.status,
@@ -734,7 +773,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    const plan = planUpdates({ ids, packages: this.installedPackages(), projects });
+    const plan = planUpdates({ ids, packages: this.changeablePackages(), projects });
 
     if (plan.length === 0) {
       this.dependencies.ui.showInformation(
@@ -753,7 +792,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    const plan = planConsolidation({ ids, packages: this.installedPackages(), projects });
+    const plan = planConsolidation({ ids, packages: this.changeablePackages(), projects });
 
     if (plan.length === 0) {
       this.dependencies.ui.showInformation(

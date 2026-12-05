@@ -70,6 +70,13 @@ export type WebviewToExtensionMessage =
       readonly type: 'uninstallPackage';
     }
   | {
+      /** Holds or releases a package in the projects shown; never changes a project file. */
+      readonly held: boolean;
+      readonly id: string;
+      readonly projectUris: readonly string[];
+      readonly type: 'setHold';
+    }
+  | {
       readonly ids: readonly string[];
       /** The projects the view was showing: the change touches no other project. */
       readonly projectUris: readonly string[];
@@ -119,6 +126,10 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
   setIncludePrerelease: (value) => typeof value.includePrerelease === 'boolean',
   uninstallPackage: (value) =>
     isPackageName(value.id) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
+  setHold: (value) =>
+    typeof value.held === 'boolean' &&
+    isPackageName(value.id) &&
+    isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
   updatePackages: (value) =>
     isList(value.ids, isPackageName) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
 };

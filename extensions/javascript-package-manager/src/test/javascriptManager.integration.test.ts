@@ -220,6 +220,40 @@ suite('Top Marks JavaScript Package Manager extension', function () {
       }
     });
 
+    test('leaves a held package alone, in the project it is held in only', async () => {
+      const { dispose, errors, provider, runs } = harness();
+
+      try {
+        await provider.refresh();
+        await provider.receive({ held: true, id: 'left-pad', projectUris: [api], type: 'setHold' });
+        await provider.receive({
+          ids: ['left-pad'],
+          projectUris: [web, api],
+          type: 'updatePackages',
+        });
+
+        assert.deepEqual(errors, []);
+        assert.deepEqual(
+          runs.map((run) => path.relative(root, run.cwd)),
+          ['web'],
+        );
+
+        await provider.receive({
+          held: false,
+          id: 'left-pad',
+          projectUris: [api],
+          type: 'setHold',
+        });
+        await provider.receive({ ids: ['left-pad'], projectUris: [api], type: 'updatePackages' });
+        assert.deepEqual(
+          runs.map((run) => path.relative(root, run.cwd)),
+          ['web', 'api'],
+        );
+      } finally {
+        dispose();
+      }
+    });
+
     test('runs nothing, and says so, when one of the projects is not known', async () => {
       const { dispose, errors, provider, runs } = harness();
 
