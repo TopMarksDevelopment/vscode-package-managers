@@ -1,3 +1,4 @@
+import { formatCount } from '../../../../src/family/text';
 import type { Child } from '../../../../src/family/webview/dom';
 import type { SourceRowModel } from '../../../../src/family/webview/sourceList';
 import { openFileButton, renderSourceList } from '../../../../src/family/webview/sourceList';
@@ -37,6 +38,7 @@ export function renderGoSources(sources: readonly GoSource[], actions: SourceAct
       location:
         source.kind === 'proxy' && source.queried ? `${KINDS.proxy} · asked` : KINDS[source.kind],
       name: source.name,
+      ...covered(source),
       origin: originOf(source),
     })),
   );
@@ -55,16 +57,25 @@ function openAction(source: GoSource, actions: SourceActions): Child {
 function originOf(source: GoSource): string {
   return [
     source.origin,
-    ...(source.coverCount === undefined
-      ? []
-      : [
-          source.coverCount === 0
-            ? 'Covers none of the modules in this workspace'
-            : `Covers ${source.coverCount === 1 ? '1 module' : `${String(source.coverCount)} modules`}: ${(source.covers ?? []).join(', ')}${source.coverCount > (source.covers?.length ?? 0) ? ', …' : ''}`,
-        ]),
+    ...(source.coverCount === 0 ? ['Covers none of the modules in this workspace'] : []),
     ...(source.credentialFrom
       ? [`A credential from your ${source.credentialFrom} is sent to it`]
       : []),
     ...(source.reason ? [source.reason] : []),
   ].join(' · ');
+}
+
+/** The workspace's modules a pattern covers, on a line of their own, the first few in the sentence. */
+function covered(source: GoSource): Pick<SourceRowModel, 'names'> {
+  const covers = source.covers ?? [];
+
+  return source.coverCount !== undefined && covers.length > 0
+    ? {
+        names: {
+          before: `Covers ${formatCount(source.coverCount, 'module')}: `,
+          key: `source-covers:${source.key}`,
+          names: covers,
+        },
+      }
+    : {};
 }

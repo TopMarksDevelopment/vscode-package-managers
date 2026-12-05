@@ -4,6 +4,7 @@ import type { DisclosureOptions } from './disclosure';
 import { el, link } from './dom';
 import { highestSeverity, SEVERITY_ORDER, severityLabel } from './format';
 import type { Severity } from './format';
+import { renderNamedText } from './nameList';
 import { badge } from './packageRow';
 
 /** One advisory as a manager knows it. The first of `id` and `advisoryUrl` that is set says which. */
@@ -71,13 +72,17 @@ export function renderInstalledAdvisories(
         ' ',
         link(vulnerability.title ?? 'Advisory', vulnerability.advisoryUrl),
         vulnerability.cve ? ` ${vulnerability.cve}` : undefined,
-        `: ${[
-          ...new Set(
-            affected
-              .filter((entry) => identity(entry.vulnerability) === key)
-              .map(({ install }) => `${install.version} in ${install.projectName}`),
-          ),
-        ].join(', ')}`,
+        ...renderNamedText({
+          before: ': ',
+          key: `${options.key}:${key}`,
+          names: [
+            ...new Set(
+              affected
+                .filter((entry) => identity(entry.vulnerability) === key)
+                .map(({ install }) => `${install.version} in ${install.projectName}`),
+            ),
+          ],
+        }),
       ),
     ),
     key: options.key,

@@ -481,10 +481,8 @@ describe('the Sources tab', () => {
       'Hosted repository · asked',
       'Token file',
     ]);
-    assert.match(
-      texts(harness, '.source-origin')[1] ?? '',
-      /Used by app, library · A token from CORP_TOKEN/u,
-    );
+    assert.match(texts(harness, '.source-origin')[1] ?? '', /A token from CORP_TOKEN/u);
+    assert.deepEqual(texts(harness, '.source-names'), ['Used by app', 'Used by app, library']);
     assert.match(texts(harness, '.source-origin')[2] ?? '', /<b>2 entries<\/b>/u);
     assert.equal(harness.document.querySelector('.source b'), null);
     assert.equal(harness.document.querySelectorAll('.source button').length, 0);

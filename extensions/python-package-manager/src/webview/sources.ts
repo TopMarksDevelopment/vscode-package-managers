@@ -32,6 +32,7 @@ export function renderIndexSources(
         ...(source.place ? [source.place] : []),
       ].join(' · '),
       name: source.name,
+      ...usedBy(source),
       origin: originOf(source),
     })),
   );
@@ -64,8 +65,17 @@ function originOf(source: IndexSource): string {
 
   return [
     declared,
-    ...(source.usedBy.length > 0 ? [`Used by ${source.usedBy.join(', ')}`] : []),
     ...(source.reason ? [source.reason] : []),
     ...(source.credentialSet ? ['a credential is sent to it'] : []),
   ].join(' · ');
+}
+
+/** The projects that use the source, on a line of their own, the first few in the sentence. */
+function usedBy(source: {
+  readonly key: string;
+  readonly usedBy: readonly string[];
+}): Pick<SourceRowModel, 'names'> {
+  return source.usedBy.length > 0
+    ? { names: { before: 'Used by ', key: `source-used-by:${source.key}`, names: source.usedBy } }
+    : {};
 }

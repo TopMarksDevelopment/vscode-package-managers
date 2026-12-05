@@ -193,7 +193,7 @@ describe('buildSources', () => {
     assert.doesNotMatch(JSON.stringify(rows), /remote\.example|ok\.example/u);
   });
 
-  it('lists each pattern with how many of the workspace’s modules it covers, and some of them', async () => {
+  it('lists each pattern with how many of the workspace’s modules it covers, and which', async () => {
     const rows = await build(
       { GONOPROXY: 'github.com/acme/*', GOPRIVATE: 'corp.example,*.internal.example' },
       [
@@ -211,6 +211,15 @@ describe('buildSources', () => {
     assert.equal(by('private', 'corp.example')?.coverCount, 2);
     assert.equal(by('private', '*.internal.example')?.coverCount, 1);
     assert.equal(by('noproxy', 'github.com/acme/*')?.coverCount, 1);
+  });
+
+  it('names every module a pattern covers, for the view to put behind Show all', async () => {
+    const modules = Array.from({ length: 12 }, (_, index) => `corp.example/m${String(index)}`);
+    const rows = await build({ GOPRIVATE: 'corp.example' }, [project('app', ...modules)]);
+    const row = rows.find((candidate) => candidate.kind === 'private');
+
+    assert.equal(row?.coverCount, 12);
+    assert.deepEqual(row?.covers, modules);
   });
 
   it('cuts a very long pattern list and a very long pattern', async () => {

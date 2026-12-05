@@ -1,3 +1,4 @@
+import { renderNamedText } from '../../../../src/family/webview/nameList';
 import { formatCount } from '../../../../src/family/text';
 import { renderInstalledAdvisories } from '../../../../src/family/webview/advisories';
 import { notice } from '../../../../src/family/webview/chrome';
@@ -13,7 +14,7 @@ import {
 import { isRange } from '../shared/coordinates';
 import type { PackageDetails, PackageInstall, PomPlace, ProjectSummary } from '../shared/model';
 import { distinct, uncheckedText } from './checks';
-import { changeNote, placeholderOf } from './lists';
+import { changeNote, placeholderOf, sharedNote } from './lists';
 
 export interface DetailsActions {
   readonly back: () => void;
@@ -254,7 +255,7 @@ function renderInstall(
   const rows: [string, Node | string | undefined][] = [
     ['Version', install.version ?? 'Not worked out'],
     ['Update', install.updateVersion],
-    ['Changing it', changeNote(install)],
+    ['Changing it', changingIt(install)],
     ['As written', install.written],
     ['Set', placed(install.origin.summary, install.origin.place, `origin:${index}`, actions)],
     ['Scope', install.scope],
@@ -333,4 +334,13 @@ function openButton(
 /** The heading of the versions: on Maven Central, or in the repositories the settings name. */
 export function placeHeading(place: string): string {
   return place === 'Maven Central' ? 'On Maven Central' : 'In your repositories';
+}
+
+/** Why it cannot be changed, or every project a change also moves, behind Show all past a few. */
+function changingIt(install: PackageInstall): Node | string | undefined {
+  const shared = sharedNote(install);
+
+  return (
+    install.changeBlockedReason ?? (shared ? el('span', {}, ...renderNamedText(shared)) : undefined)
+  );
 }

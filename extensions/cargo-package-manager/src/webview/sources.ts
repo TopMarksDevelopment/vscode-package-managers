@@ -47,6 +47,7 @@ export function renderRegistrySources(
         ' · ',
       ),
       name: source.name,
+      ...usedBy(source),
       origin: originOf(source),
     })),
   );
@@ -92,10 +93,19 @@ function originOf(source: RegistrySource): string {
 
   return [
     declared,
-    ...(source.usedBy.length > 0 ? [`Used by ${source.usedBy.join(', ')}`] : []),
     ...(source.reason ? [source.reason] : []),
     ...(source.removeBlockedReason ? [`Not removable here: ${source.removeBlockedReason}`] : []),
     ...(source.tokenSet ? ['a token is set for it'] : []),
     ...(source.providerSet ? ['a credential provider is named, and this view never runs one'] : []),
   ].join(' · ');
+}
+
+/** The projects that use the source, on a line of their own, the first few in the sentence. */
+function usedBy(source: {
+  readonly key: string;
+  readonly usedBy: readonly string[];
+}): Pick<SourceRowModel, 'names'> {
+  return source.usedBy.length > 0
+    ? { names: { before: 'Used by ', key: `source-used-by:${source.key}`, names: source.usedBy } }
+    : {};
 }

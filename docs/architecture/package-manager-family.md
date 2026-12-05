@@ -61,6 +61,15 @@ carry it in colour, so the warning is complete while closed. Every manager warns
 advisories of the installed versions (`webview/advisories.ts`), whatever version is chosen in the
 picker. What a `title` may be is in [Tooltips](#tooltips).
 
+**Long lists behind Show all.** A sentence or row that names packages, projects or modules names the
+first five and how many more, and keeps the whole list behind a **Show all N** control under it
+(`webview/nameList.ts`). A workspace can name hundreds, and one sentence holding them all pushed the
+rest of the view out of sight. The control is a native `<details>`, not the shared disclosure: it
+sits inside rows, source lines and advisory entries that hold no app state, and the browser already
+gives it a keyboard control that a screen reader calls a button, expanded or collapsed. Which lists
+are open is kept by key across redraws, and the focus comes back to the summary. A place that holds
+only text (a row's `aria-label`) gives the first five and the count, and the details list the rest.
+
 The chrome above the list gives space back where it has nothing to do, by rules in
 `src/family/webview/shell.ts` and `chrome.ts`:
 
@@ -162,6 +171,8 @@ The extension host side, in `src/family/extension/`:
   (this machine, a private network or elsewhere) for the redirect rule.
 - `executable.ts`, `pathEntries.ts`, `commandRunner.ts` and `arguments.ts`: choosing, finding and
   starting a program ([Choosing a program](#choosing-a-program)).
+- `discoveryExcludes.ts` and `workspaceSearch.ts`: how every manager finds its project files
+  ([Workspace folders](#workspace-folders)).
 - `fileWrites.ts`, `symbolicLink.ts` and `workspaceFolder.ts`: the one writer for a file a manager
   edits itself ([Editing a file no tool edits](#editing-a-file-no-tool-edits)), and the rule that
   only `file:` workspace folders count.
@@ -189,10 +200,10 @@ The extension host side, in `src/family/extension/`:
 
 The webview side, in `src/family/webview/`: the bootstrap and message loop, safe element creation,
 the shell, the tab strip, the package row and list, the source row, the details' project list, the
-disclosure and advisories, the notice of unchecked packages, the rule for answering a search or
-details request, and `changeState.ts`. `src/family/severity.ts` holds the severity order for both
-sides, and `media/main.css` is the one stylesheet, which each extension's build copies so the views
-cannot drift apart.
+disclosure and advisories, the notice of unchecked packages, the Show all list of names, the rule
+for answering a search or details request, and `changeState.ts`. `src/family/severity.ts` holds the
+severity order for both sides, and `media/main.css` is the one stylesheet, which each extension's
+build copies so the views cannot drift apart.
 
 ## Before the workspace is trusted
 
@@ -384,6 +395,21 @@ workspace folders and found files (`localFolderPaths`, `localFolders` and `files
 `workspaceFolder.ts`). A folder of another scheme, which a committed `.code-workspace` can list,
 still has an `fsPath`, which would name a folder of this disk the repository chose. No manager
 supports virtual workspaces.
+
+Every manager finds its project files through `findWorkspaceFiles` (`workspaceSearch.ts`), one
+search per workspace folder. Passing `workspace.findFiles` an exclude replaces VS Code's own, so the
+search builds one exclude glob (`discoveryExcludes.ts`) from three parts: the folders no manager
+reads a project from (`.git`, `node_modules`, `.vscode-test`), the manager's own build and vendor
+folders, and the patterns that folder's `files.exclude` and `search.exclude` set to `true`. The glob
+is one `{…,…}` group, which holds no group of its own, so a user's group is opened into its choices,
+and a pattern that cannot be (a comma outside a group, a brace without its pair, more than 64
+choices) is left out. A pattern with a `when` clause is left out too, since it depends on a sibling
+file.
+
+Workspace settings apply before trust, so a repository can hide its own projects. That only lists
+fewer. A file whose presence makes a manager more careful is searched without the user's patterns:
+Python's `uv.toml` and `pyvenv.cfg` and Go's `go.work`. A manager that adds such a file passes
+`userExcludes: false`.
 
 ## Writing files
 

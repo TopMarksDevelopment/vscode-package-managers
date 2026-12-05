@@ -408,6 +408,23 @@ describe('Maven PackageManagerApp', () => {
       });
     });
 
+    it('names the first few projects a shared version moves with, when it moves many', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      const many = Array.from({ length: 8 }, (_, index) => `module-${String(index + 1)}`);
+      harness.app.handleMessage({
+        state: state({
+          packages: [{ ...GUAVA, installs: [install({ ...GUAVA.installs[0], sharedWith: many })] }],
+        }),
+        type: 'state',
+      });
+      const row = harness.document.querySelector('[data-key="updates:com.google.guava:guava"]');
+
+      assert.match(
+        row?.textContent ?? '',
+        /changes module-1, module-2, module-3, module-4, module-5 and 3 more too/u,
+      );
+    });
+
     it('disables Update when every install is refused, with the reason on screen', () => {
       const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
       const blocked: InstalledPackage = {

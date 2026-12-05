@@ -24,12 +24,22 @@ export function renderDartSources(sources: readonly DartSource[]): HTMLElement {
           ? KINDS.tokens
           : `${KINDS[source.kind]} · ${source.queried ? 'asked' : 'not asked'}`,
       name: source.name,
+      ...usedBy(source),
       origin: [
         source.origin,
-        ...(source.usedBy.length > 0 ? [`Used by ${source.usedBy.join(', ')}`] : []),
         ...(source.token ? [source.token] : []),
         ...(source.reason ? [source.reason] : []),
       ].join(' · '),
     })),
   );
+}
+
+/** The projects that use the source, on a line of their own, the first few in the sentence. */
+function usedBy(source: {
+  readonly key: string;
+  readonly usedBy: readonly string[];
+}): Pick<SourceRowModel, 'names'> {
+  return source.usedBy.length > 0
+    ? { names: { before: 'Used by ', key: `source-used-by:${source.key}`, names: source.usedBy } }
+    : {};
 }

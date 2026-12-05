@@ -2,6 +2,8 @@ import { disclosurePanelId, renderDisclosurePanel, renderInfoButton } from './di
 import type { DisclosureOptions } from './disclosure';
 import type { Child } from './dom';
 import { button, el } from './dom';
+import type { NamedText } from './nameList';
+import { renderNamedText } from './nameList';
 
 /** What one row of a manager's source list says, phrased by the manager from its own model. */
 export interface SourceRowModel {
@@ -11,6 +13,8 @@ export interface SourceRowModel {
   readonly name: string;
   /** Where the source is declared, which also explains which actions are available. */
   readonly origin: string;
+  /** What uses or is covered by it (projects, modules), on a line of its own under `origin`. */
+  readonly names?: NamedText;
   /**
    * Sources that can be switched off say whether they are on, with a dot; those that cannot omit it.
    * Anything more to say about why (which file disables it) goes in `origin`, not in a tooltip.
@@ -107,6 +111,9 @@ export function renderSourceList(label: string, rows: readonly SourceRowModel[])
           ),
           el('div', { className: 'source-location', title: row.location }, row.location),
           el('div', { className: 'source-origin', title: row.origin }, row.origin),
+          row.names
+            ? el('div', { className: 'source-names' }, ...renderNamedText(row.names))
+            : undefined,
         ),
         el('div', { className: 'source-actions' }, ...row.actions),
       ),

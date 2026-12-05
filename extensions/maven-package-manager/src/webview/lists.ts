@@ -1,3 +1,5 @@
+import type { NamedText } from '../../../../src/family/webview/nameList';
+import { namedSentence } from '../../../../src/family/webview/nameList';
 import { distinctVulnerabilities, highestSeverity } from '../../../../src/family/severity';
 import { formatCount } from '../../../../src/family/text';
 import type { ChangeState } from '../../../../src/family/webview/changeState';
@@ -39,14 +41,22 @@ export interface ListActions {
  * row or a project: the host decided both.
  */
 export function changeNote(install: PackageInstall): string | undefined {
-  if (install.changeBlockedReason) {
-    return install.changeBlockedReason;
-  }
+  const shared = sharedNote(install);
 
+  return install.changeBlockedReason ?? (shared ? namedSentence(shared) : undefined);
+}
+
+/** The projects a version change here also changes, for a place that can show them all. */
+export function sharedNote(install: PackageInstall): NamedText | undefined {
   const shared = install.sharedWith ?? [];
 
   return shared.length > 0
-    ? `Its version is shared: changing it in ${install.projectName} changes ${shared.join(', ')} too.`
+    ? {
+        after: ' too.',
+        before: `Its version is shared: changing it in ${install.projectName} changes `,
+        key: `shared-with:${install.projectUri}`,
+        names: shared,
+      }
     : undefined;
 }
 
