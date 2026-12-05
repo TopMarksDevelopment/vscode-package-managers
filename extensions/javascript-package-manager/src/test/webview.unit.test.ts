@@ -457,9 +457,13 @@ describe('JavaScript PackageManagerApp', () => {
 
     const details = notice?.querySelector('details');
     assert.ok(details);
+    // The browser says a details element opened in a task of its own; wait for that event, not a
+    // timer, because jsdom 31 can queue it after a zero-delay timeout.
+    const toggled = new Promise<void>((resolve) => {
+      details.addEventListener('toggle', () => resolve(), { once: true });
+    });
     details.open = true;
-    // The browser says a details element opened in a task of its own.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await toggled;
     post();
 
     assert.equal(
