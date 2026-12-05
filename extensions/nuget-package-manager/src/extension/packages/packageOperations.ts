@@ -41,6 +41,11 @@ export interface PlannedFileChange {
 
 export interface OperationPlan {
   readonly changes: readonly PlannedFileChange[];
+  /**
+   * Every project whose packages change, selected or not: those whose own file is written and those
+   * that read a version from a written shared file. Sorted locations.
+   */
+  readonly changedProjects: readonly string[];
   readonly descriptions: readonly string[];
   /** Projects outside the selection whose package version changes through a shared file. */
   readonly indirectlyAffectedProjects: readonly string[];
@@ -111,6 +116,7 @@ class Planner {
   public readonly descriptions: string[] = [];
   public readonly skipped: string[] = [];
   private readonly centralEdits = new Set<string>();
+  private readonly changedThroughSharedFiles = new Set<string>();
   private readonly files = new Map<string, WorkingFile>();
   private readonly indirectlyAffected = new Set<string>();
   private readonly selected: ReadonlySet<string>;
@@ -259,6 +265,14 @@ class Planner {
 
     return {
       changes,
+      changedProjects: [
+        ...new Set([
+          ...changes
+            .map((change) => change.location)
+            .filter((location) => this.input.contexts.has(location)),
+          ...this.changedThroughSharedFiles,
+        ]),
+      ].sort(),
       descriptions: this.descriptions,
       indirectlyAffectedProjects: [...this.indirectlyAffected].sort(),
       skipped: this.skipped,
@@ -314,16 +328,18 @@ class Planner {
 
   private recordIndirectEffects(fileLocation: string, id: string): void {
     for (const project of this.input.knownProjects) {
-      if (this.selected.has(project.uri)) {
-        continue;
-      }
-
       const affected = project.packages.some(
         (reference) =>
           samePackageId(reference.id, id) && reference.versionFile?.uri === fileLocation,
       );
 
-      if (affected) {
+      if (!affected) {
+        continue;
+      }
+
+      this.changedThroughSharedFiles.add(project.uri);
+
+      if (!this.selected.has(project.uri)) {
         this.indirectlyAffected.add(project.relativePath);
       }
     }

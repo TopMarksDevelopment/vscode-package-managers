@@ -51,7 +51,7 @@ import { findUncheckedPackages, findVulnerablePackages } from '../packages/secur
 import { buildPackageDetails, selectDetailsVersion } from '../packages/packageDetails';
 import type { OperationPlan, PackageOperation } from '../packages/packageOperations';
 import { PackageOperationService } from '../packages/packageOperationService';
-import { planUpdateOperations, updateNeedsConfirmation } from '../packages/updateOperations';
+import { needsConfirmation, planUpdateOperations } from '../packages/updateOperations';
 import { reportApplied } from '../packages/outcomeReport';
 import type { FeedOwnership } from '../packages/publisher';
 import { describePublisher } from '../packages/publisher';
@@ -859,7 +859,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       operations.length === 1 && first?.kind === 'install'
         ? `Updating ${first.id} to ${first.version}`
         : `Updating ${pluralize(new Set(operations.map((operation) => operation.id.toLowerCase())).size, 'package')}`;
-    await this.runOperation(title, operations, 'Update', updateNeedsConfirmation(operations));
+    await this.runOperation(title, operations, 'Update', false);
   }
 
   /**
@@ -908,7 +908,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     try {
       const outcome = await this.operations.execute({
-        confirm: (plan) => this.confirmPlan(title, plan, confirmLabel, alwaysConfirm),
+        confirm: (plan) => this.confirmPlan(title, operations, plan, confirmLabel, alwaysConfirm),
         knownProjects: this.projects,
         operations,
         whileWriting: (steps, write) =>
@@ -948,12 +948,14 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
   private confirmPlan(
     title: string,
+    operations: readonly PackageOperation[],
     plan: OperationPlan,
     confirmLabel: string,
     alwaysConfirm: boolean,
   ): Promise<boolean> {
     if (
       !alwaysConfirm &&
+      !needsConfirmation(operations, plan) &&
       plan.indirectlyAffectedProjects.length === 0 &&
       plan.skipped.length === 0
     ) {

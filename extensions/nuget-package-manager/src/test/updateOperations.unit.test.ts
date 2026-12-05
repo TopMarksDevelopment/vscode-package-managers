@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 
-import {
-  planUpdateOperations,
-  updateNeedsConfirmation,
-} from '../extension/packages/updateOperations';
+import { needsConfirmation, planUpdateOperations } from '../extension/packages/updateOperations';
 import type { InstalledPackage, PackageInstall } from '../shared/model';
 
 const APP = 'file:///src/App/App.csproj';
@@ -112,24 +109,44 @@ describe('planUpdateOperations', () => {
   });
 });
 
-describe('updateNeedsConfirmation', () => {
-  it('asks before more than one operation, and writes a single one at once', () => {
-    // Today's rule, kept as it is; whether one operation across projects should ask is open.
+describe('needsConfirmation', () => {
+  const changing = (...changedProjects: string[]) => ({ changedProjects });
+
+  it('writes one operation that changes one project at once', () => {
+    const one = planUpdateOperations({ ids: ['Serilog'], packages, projectLocations: [APP] });
+
+    assert.equal(one.length, 1);
+    assert.equal(needsConfirmation(one, changing(APP)), false);
+    assert.equal(needsConfirmation([], changing()), false);
+  });
+
+  it('asks before one operation that changes several projects', () => {
     const one = planUpdateOperations({
       ids: ['Serilog'],
       packages,
       projectLocations: [APP, WORKER],
     });
+
+    assert.equal(one.length, 1);
+    assert.equal(needsConfirmation(one, changing(APP, WORKER)), true);
+  });
+
+  it('asks before more than one operation, as before', () => {
     const two = planUpdateOperations({
       ids: ['Serilog'],
       packages,
       projectLocations: [APP, WORKER, TESTS],
     });
 
-    assert.equal(one.length, 1);
-    assert.equal(updateNeedsConfirmation(one), false);
     assert.equal(two.length, 2);
-    assert.equal(updateNeedsConfirmation(two), true);
-    assert.equal(updateNeedsConfirmation([]), false);
+    assert.equal(needsConfirmation(two, changing(APP)), true);
+  });
+
+  it('asks when a shared file changes several projects, though it is the one file written', () => {
+    // The plan counts every project reading the written Directory.Packages.props; see
+    // packageOperations.unit.test.ts for the planner side.
+    const one = planUpdateOperations({ ids: ['Serilog'], packages, projectLocations: [APP] });
+
+    assert.equal(needsConfirmation(one, changing(APP, WORKER, TESTS)), true);
   });
 });

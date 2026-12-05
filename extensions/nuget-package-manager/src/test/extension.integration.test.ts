@@ -441,6 +441,54 @@ suite('Top Marks NuGet Package Manager extension', function () {
     }
   });
 
+  test('asks before one update that writes to several projects, and writes nothing when cancelled', async () => {
+    const harness = createHarness();
+    const originals = await Promise.all(
+      [appUri, libraryUri, centralPropsUri].map(
+        async (uri) => [uri.fsPath, await readFile(uri.fsPath, 'utf8')] as const,
+      ),
+    );
+
+    try {
+      await harness.provider.refresh();
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString(), libraryUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+      assert.deepEqual(harness.fakeUi.errors, []);
+      assert.equal(harness.fakeUi.confirmations.length, 1, 'an install into two projects asks');
+      const installed = await Promise.all(
+        [appUri, libraryUri, centralPropsUri].map((uri) => readFile(uri.fsPath, 'utf8')),
+      );
+
+      // One package to one version is a single operation, yet it writes App and the props file.
+      harness.fakeUi.confirmAnswer = false;
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString(), libraryUri.toString()],
+        type: 'updatePackages',
+      });
+
+      assert.deepEqual(harness.fakeUi.errors, []);
+      assert.equal(harness.fakeUi.confirmations.length, 2);
+      assert.match(harness.fakeUi.confirmations[1] ?? '', /App\.csproj/u);
+      assert.match(harness.fakeUi.confirmations[1] ?? '', /Directory\.Packages\.props/u);
+      assert.deepEqual(
+        await Promise.all(
+          [appUri, libraryUri, centralPropsUri].map((uri) => readFile(uri.fsPath, 'utf8')),
+        ),
+        installed,
+      );
+    } finally {
+      harness.dispose();
+      for (const [location, text] of originals) {
+        await writeFile(location, text);
+      }
+    }
+  });
+
   test('changes nothing, and says so, when one of the projects is not known', async () => {
     const harness = createHarness();
     const original = await readFile(appUri.fsPath, 'utf8');
