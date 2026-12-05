@@ -296,6 +296,33 @@ describe('JavaScript PackageManagerApp', () => {
     assert.ok(behind.document.querySelector('[data-key="consolidate-package:left-pad"]'));
   });
 
+  it('disables Consolidate for a project whose engines.vscode is below the target, saying why', () => {
+    const reason = '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in web allows 1.116.';
+    const types = installedPackage({
+      consolidationNeeded: true,
+      consolidationVersion: '1.120.0',
+      id: '@types/vscode',
+      installs: [
+        { ...installFor(API), declaredVersion: '1.120.0', kind: 'development' },
+        {
+          ...installFor(WEB),
+          consolidateBlockedReason: reason,
+          declaredVersion: '1.110.0',
+          kind: 'development',
+        },
+      ],
+    });
+    const harness = mount({ projectFilter: WEB.uri, query: '', tab: 'consolidate' });
+    harness.app.handleMessage({ state: state({ packages: [types] }), type: 'state' });
+    const action = harness.document.querySelector<HTMLButtonElement>(
+      '[data-key="consolidate-package:@types/vscode"]',
+    );
+
+    assert.equal(action?.disabled, true);
+    assert.equal(action?.title, '');
+    assert.deepEqual(texts(harness, '.row-note'), [reason]);
+  });
+
   it('disables Consolidate, saying why on the row, when nothing off the target can move', () => {
     const linked = installedPackage({
       consolidationNeeded: true,
