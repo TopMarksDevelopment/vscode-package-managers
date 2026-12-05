@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, install, update, consolidate and remove the NuGet packages of every .NET project in your
 workspace, including projects that use central package management.
 
+<img src="images/updates.png" width="400" alt="The NuGet Package Manager's Updates tab: outdated packages from two demo .NET projects, such as Newtonsoft.Json 12.0.1 and Serilog at two versions, each with its newer version and an Update button">
+<img src="images/details.png" width="400" alt="The details of Newtonsoft.Json, opened from the Vulnerable tab: its high-severity advisory, the projects that reference it at 12.0.1, the version picker, and Update and Uninstall buttons">
+
 ## Project links
 
 - [Getting started](#getting-started)

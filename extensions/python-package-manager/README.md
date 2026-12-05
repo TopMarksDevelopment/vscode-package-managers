@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, install, update and remove the Python dependencies of every `pyproject.toml` in your
 workspace, through the project's own uv or Poetry.
 
+<img src="images/updates.png" width="400" alt="The Python Package Manager's Updates tab: outdated packages from a demo pyproject.toml and requirements.txt, such as Django 3.2.0 and requests 2.25.1, each with its newer version">
+<img src="images/details.png" width="400" alt="The details of Django, opened from the Vulnerable tab: the many advisories that affect the pinned 3.2.0, listed by severity with their CVE numbers">
+
 ## Project links
 
 - [Getting started](#getting-started)

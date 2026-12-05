@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, install, update and remove the Composer dependencies of every `composer.json` in your
 workspace, through Composer itself.
 
+<img src="images/updates.png" width="400" alt="The Composer Package Manager's Updates tab: outdated packages from a demo composer.json, such as guzzlehttp/guzzle 7.4.0 and twig/twig 3.3.0, each with its newer version and the new constraint an update needs">
+<img src="images/details.png" width="400" alt="The details of guzzlehttp/guzzle, opened from the Vulnerable tab: the advisories that affect the locked 7.4.0, listed by severity with their CVE numbers">
+
 ## Project links
 
 - [Getting started](#getting-started)

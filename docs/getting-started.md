@@ -20,6 +20,8 @@ use **Move View** from its header menu to place it elsewhere. Run **Focus Packag
 manager (for example **Top Marks NuGet Package Manager: Focus Package Manager**) if the view is
 hidden.
 
+<img src="../extensions/package-manager-container/images/where-to-click.png" width="360" alt="Where to click: the Top Marks Package Managers icon, outlined, in the Activity Bar, and the side bar it opens, with one collapsed view per installed manager">
+
 Until you trust the workspace, a manager runs nothing, changes nothing and sends no credential. Each
 manager's README says what it does before trust.
 

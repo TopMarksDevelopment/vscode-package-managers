@@ -34,6 +34,9 @@ _**Something wrong?**
 See the Maven dependencies of every `pom.xml` in your workspace, where each version was set, and
 update them where they are set.
 
+<img src="images/updates.png" width="400" alt="The Maven Package Manager's Updates tab: outdated artifacts from a demo pom.xml, such as log4j-core 2.14.1 and jackson-databind 2.9.10, each with its newer version and an Update button">
+<img src="images/details.png" width="400" alt="The details of log4j-core, opened from the Vulnerable tab: the advisories that affect 2.14.1, Log4Shell among them, listed by severity, and the versions on Maven Central">
+
 ## Project links
 
 - [Getting started](#getting-started)

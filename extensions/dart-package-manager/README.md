@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, install, update and remove the Dart and Flutter dependencies of every `pubspec.yaml` in your
 workspace, through pub.
 
+<img src="images/updates.png" width="400" alt="The Dart Package Manager's Updates tab: outdated packages from a demo pubspec.yaml, such as http 0.13 and intl 0.17, each with its newer version and the constraint an update changes">
+<img src="images/details.png" width="400" alt="The details of the http package, opened from the Updates tab: its locked and newest versions, the project that depends on it, and an Update button">
+
 ## Project links
 
 - [Getting started](#getting-started)
