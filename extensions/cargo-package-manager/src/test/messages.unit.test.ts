@@ -35,6 +35,8 @@ describe('isWebviewToExtensionMessage', () => {
       { ids: ['serde'], projectUris: ['file:///a'], type: 'consolidatePackages' },
       { ids: ['serde', 'log'], lockOnly: true, projectUris: ['file:///a'], type: 'updatePackages' },
       { ids: ['serde'], lockOnly: false, projectUris: ['file:///a'], type: 'updatePackages' },
+      { held: true, id: 'serde', projectUris: ['file:///a'], type: 'setHold' },
+      { held: false, id: 'serde_json', projectUris: ['file:///a', 'file:///b'], type: 'setHold' },
       {
         index: 'https://x.test/',
         name: 'corp',
@@ -107,6 +109,13 @@ describe('isWebviewToExtensionMessage', () => {
       { key: 'x'.repeat(513), type: 'removeRegistry' },
       { key: 'k', type: 'removeRegistry', uri: 'file:///home/user/.cargo/config.toml' },
       { ids: ['serde'], lockOnly: 'yes', projectUris: [], type: 'updatePackages' },
+      // A hold names a crate and the projects shown, and nothing else.
+      { held: 'yes', id: 'serde', projectUris: ['file:///a'], type: 'setHold' },
+      { id: 'serde', projectUris: ['file:///a'], type: 'setHold' },
+      { held: true, id: '--git=x', projectUris: ['file:///a'], type: 'setHold' },
+      { held: true, id: 'serde', projectUris: 'file:///a', type: 'setHold' },
+      { held: true, id: 'serde', projectUris: [7], type: 'setHold' },
+      { extra: 1, held: true, id: 'serde', projectUris: ['file:///a'], type: 'setHold' },
       { ids: Array(1001).fill('serde'), lockOnly: true, projectUris: [], type: 'updatePackages' },
       { projectUris: 'file:///a', type: 'createLockfile' },
       { path: '/home/x/.cargo/credentials.toml', type: 'openUserConfig' },

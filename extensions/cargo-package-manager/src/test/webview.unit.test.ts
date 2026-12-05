@@ -829,6 +829,98 @@ describe('Cargo PackageManagerApp', () => {
       ]);
     });
 
+    describe('choosing updates and holding crates', () => {
+      const heldLog: InstalledPackage = {
+        ...lockUpdate,
+        installs: lockUpdate.installs.map((install) => ({ ...install, held: 'here' as const })),
+      };
+
+      it('gives each row a tick box, and sends only the chosen crates with Update selected', () => {
+        const harness = open({ packages: [lockUpdate, UPDATABLE] });
+        const box = harness.document.querySelector<HTMLInputElement>('[data-key="select:rand"]');
+
+        assert.equal(box?.getAttribute('aria-label'), 'Select rand');
+        assert.equal(disabled(harness, 'update-selected'), true);
+        assert.equal(
+          harness.document.querySelector('[data-key="update-selected"]')?.textContent,
+          'Update selected (0)',
+        );
+
+        click(harness, '[data-key="select:rand"]');
+        assert.equal(
+          harness.document.querySelector('[data-key="update-selected"]')?.textContent,
+          'Update selected (1)',
+        );
+        click(harness, '[data-key="update-selected"]');
+
+        assert.deepEqual(harness.posted.at(-1), {
+          ids: ['rand'],
+          lockOnly: true,
+          projectUris: [APP.uri],
+          type: 'updatePackages',
+        });
+      });
+
+      it('chooses every choosable crate with Select all, and none again', () => {
+        const harness = open({ packages: [lockUpdate, UPDATABLE] });
+
+        click(harness, '[data-key="select-all"]');
+        assert.equal(
+          harness.document.querySelector('[data-key="update-selected"]')?.textContent,
+          'Update selected (2)',
+        );
+        click(harness, '[data-key="select-all"]');
+        assert.equal(
+          harness.document.querySelector('[data-key="update-selected"]')?.textContent,
+          'Update selected (0)',
+        );
+      });
+
+      it('marks a held crate, gives it no tick box, and leaves it out of Update all and its own Update', () => {
+        const harness = open({ packages: [heldLog, UPDATABLE] });
+
+        assert.equal(harness.document.querySelector('[data-key="select:log"]'), null);
+        assert.equal(
+          harness.document.querySelector('[data-key="updates:log"] .badge.held')?.textContent,
+          'Held',
+        );
+        assert.equal(disabled(harness, 'update:log'), true);
+        assert.match(harness.document.body.textContent ?? '', /Held: Update all, Update selected/u);
+
+        click(harness, '[data-key="update-all"]');
+        assert.deepEqual(harness.posted.at(-1), {
+          ids: ['rand'],
+          lockOnly: true,
+          projectUris: [APP.uri],
+          type: 'updatePackages',
+        });
+      });
+
+      it('holds and releases from the details, for the projects shown', () => {
+        const harness = mount();
+        harness.app.handleMessage({ state: state({ packages: [lockUpdate] }), type: 'state' });
+        click(harness, '[data-key="installed:log"]');
+        click(harness, '[data-key="details-hold"]');
+
+        assert.deepEqual(harness.posted.at(-1), {
+          held: true,
+          id: 'log',
+          projectUris: [APP.uri],
+          type: 'setHold',
+        });
+
+        harness.app.handleMessage({ state: state({ packages: [heldLog] }), type: 'state' });
+        assert.equal(harness.document.querySelector('[data-key="details-hold"]'), null);
+        click(harness, '[data-key="details-release"]');
+        assert.deepEqual(harness.posted.at(-1), {
+          held: false,
+          id: 'log',
+          projectUris: [APP.uri],
+          type: 'setHold',
+        });
+      });
+    });
+
     it('says in text why Update all leaves some updates, or has nothing to move', () => {
       const some = open({ packages: [lockUpdate, inheritedRand] });
       const none = open({ packages: [inheritedRand] });
