@@ -126,10 +126,33 @@ const DEPRECATED = {
   ranges: ['^2.0.0'],
 };
 
+// Held: Updates marks it, gives it no tick box and disables its Update; its details offer Release.
+const HELD = {
+  consolidationNeeded: false,
+  description: 'A package the user keeps where it is',
+  id: 'kept',
+  installs: [
+    {
+      baseline: '3.0.0',
+      baselineSource: 'lockfile',
+      held: 'here',
+      kind: 'runtime',
+      projectName: 'web',
+      projectUri: WEB.uri,
+      range: '^3.0.0',
+      updateVersion: '3.1.0',
+      vulnerabilities: [],
+    },
+  ],
+  lookup: 'found',
+  ranges: ['^3.0.0'],
+  updateVersion: '3.1.0',
+};
+
 const base = {
   includePrerelease: false,
   lookupInProgress: false,
-  packages: [AXIOS, REACT, LEFT_PAD, DEPRECATED, ...ADVISED],
+  packages: [AXIOS, REACT, LEFT_PAD, DEPRECATED, HELD, ...ADVISED],
   projects: [WEB, API],
   sources: [
     {
@@ -220,6 +243,11 @@ exports.plan = [
   { click: '[data-key="tab-more"]' },
   tab('updates'),
   { probe: 'Updates' },
+  { click: '[data-key="select:axios"]' },
+  { probe: 'Updates, one chosen, one held' },
+  { click: '[data-key="updates:kept"]' },
+  { probe: 'Details, held, with Release' },
+  { click: '[data-key="details-back"]' },
   tab('vulnerable'),
   { probe: 'Vulnerable' },
   tab('consolidate'),
