@@ -28,6 +28,11 @@ export interface ProjectSummary {
   readonly name: string;
   readonly packages: readonly DependencyReference[];
   readonly relativePath: string;
+  /**
+   * The folder of the nearest lockfile above the project, which workspace members share: an install
+   * in one member can move what the lock resolves for another. Absent when there is none.
+   */
+  readonly lockDirectory?: string;
   readonly uri: string;
   /** Why this project's dependencies cannot be changed from here, when they cannot. */
   readonly writeBlockedReason?: string;

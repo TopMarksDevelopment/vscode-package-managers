@@ -19,7 +19,12 @@ import {
   receiveWebviewMessage,
 } from '../../../../src/family/extension/webviewView';
 import { knownProjects } from '../../../../src/family/extension/knownProjects';
-import { HoldStore } from '../../../../src/family/extension/holds';
+import {
+  HoldStore,
+  type ShareGroup,
+  applyHold,
+  projectShareGroup,
+} from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { formatCount } from '../../../../src/family/text';
 import type {
@@ -499,29 +504,21 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    const projects = knownProjects(this.projects, projectUris, (message) =>
-      this.dependencies.ui.showError(message),
-    );
-
-    if (!projects) {
-      return;
-    }
-
-    const refused = await this.holds.set(
-      projects.map((project) => project.uri),
-      id,
-      held,
-    );
-
-    if (refused) {
-      this.dependencies.ui.showError(refused);
-    }
-
+    await applyHold({
+      packages: this.installedPackages(),
+      projects: this.projects,
+      request: { held, id, projectUris },
+      showError: (message) => this.dependencies.ui.showError(message),
+      store: this.holds,
+    });
     await this.postState();
   }
 
   /** Each package.json is changed by its own command, so a hold covers only its own project. */
-  private readonly shareGroup = (projectUri: string): string => projectUri;
+  /** Workspace members share one lockfile, so a hold in one holds the package in each. */
+  private get shareGroup(): ShareGroup {
+    return projectShareGroup(this.projects, (project) => project.lockDirectory);
+  }
 
   /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
   private changeablePackages(): InstalledPackage[] {

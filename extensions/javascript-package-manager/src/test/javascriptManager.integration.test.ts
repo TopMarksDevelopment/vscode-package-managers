@@ -254,6 +254,71 @@ suite('Top Marks JavaScript Package Manager extension', function () {
       }
     });
 
+    test('holds a package in every member that shares the lockfile, but not against an install', async () => {
+      const mono = path.join(root, 'mono');
+      const member = (name: string): string =>
+        vscode.Uri.file(path.join(mono, name, 'package.json')).toString();
+
+      await fs.mkdir(mono, { recursive: true });
+      await fs.writeFile(
+        path.join(mono, 'package.json'),
+        JSON.stringify({ name: 'mono', private: true, workspaces: ['a', 'b'] }),
+      );
+      await fs.writeFile(
+        path.join(mono, 'package-lock.json'),
+        JSON.stringify({ lockfileVersion: 3, name: 'mono', packages: {} }),
+      );
+
+      for (const name of ['a', 'b']) {
+        await fs.mkdir(path.join(mono, name), { recursive: true });
+        await fs.writeFile(
+          path.join(mono, name, 'package.json'),
+          JSON.stringify({ dependencies: { 'left-pad': '1.0.0' }, name }),
+        );
+      }
+
+      const { dispose, errors, provider, runs } = harness();
+
+      try {
+        await provider.refresh();
+        await provider.receive({
+          held: true,
+          id: 'left-pad',
+          projectUris: [member('a')],
+          type: 'setHold',
+        });
+        await provider.receive({
+          ids: ['left-pad'],
+          projectUris: [member('b')],
+          type: 'updatePackages',
+        });
+        await provider.receive({
+          ids: ['left-pad'],
+          projectUris: [member('b')],
+          type: 'consolidatePackages',
+        });
+
+        assert.equal(runs.length, 0);
+
+        // A version chosen in the details is an explicit choice, so a hold does not stop it.
+        await provider.receive({
+          id: 'left-pad',
+          projectUris: [member('a')],
+          type: 'installPackage',
+          version: '1.3.0',
+        });
+
+        assert.deepEqual(errors, []);
+        assert.deepEqual(
+          runs.map((run) => path.relative(root, run.cwd)),
+          [path.join('mono', 'a')],
+        );
+      } finally {
+        dispose();
+        await fs.rm(mono, { force: true, recursive: true });
+      }
+    });
+
     test('runs nothing, and says so, when one of the projects is not known', async () => {
       const { dispose, errors, provider, runs } = harness();
 

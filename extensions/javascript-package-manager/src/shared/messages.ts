@@ -127,6 +127,7 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
   uninstallPackage: (value) =>
     isPackageName(value.id) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
   setHold: (value) =>
+    hasOnly(value, ['held', 'id', 'projectUris', 'type']) &&
     typeof value.held === 'boolean' &&
     isPackageName(value.id) &&
     isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
@@ -175,4 +176,9 @@ function isRequestId(value: unknown): value is number {
 
 function isList(value: unknown, isItem: (item: unknown) => boolean, max = MAX_LIST): boolean {
   return Array.isArray(value) && value.length > 0 && value.length <= max && value.every(isItem);
+}
+
+/** Whether the message carries no field but these, so nothing unchecked reaches the host. */
+function hasOnly(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).every((key) => keys.includes(key));
 }

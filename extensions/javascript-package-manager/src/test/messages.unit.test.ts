@@ -77,6 +77,7 @@ describe('isWebviewToExtensionMessage', () => {
       { held: 'yes', id: 'lodash', projectUris: ['file:///a'], type: 'setHold' },
       { held: true, id: '$(calc)', projectUris: ['file:///a'], type: 'setHold' },
       { held: true, id: 'lodash', projectUris: [], type: 'setHold' },
+      { extra: 1, held: true, id: 'lodash', projectUris: ['file:///a'], type: 'setHold' },
       { includePrerelease: 'yes', type: 'setIncludePrerelease' },
       { available: 1, shown: false, type: 'filtersState' },
       { available: true, type: 'filtersState' },
