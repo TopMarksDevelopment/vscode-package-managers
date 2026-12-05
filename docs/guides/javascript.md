@@ -34,6 +34,11 @@ and **Include prerelease**, or shows them again. Hiding forgets the text in the 
 keeps the project and pre-release choices you made; Browse always has its search box and **Include
 prerelease**. The project picker appears when the workspace has more than one project.
 
+Projects are every `package.json` outside build output (`out`, `dist`, `build`, `.next`, `.nuxt`,
+`coverage`),
+[the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+and what your excludes hide, up to 1,000; past that, the view says so.
+
 ## Making changes
 
 Changes run your project's own package manager (npm, pnpm, Yarn or Bun), chosen from the

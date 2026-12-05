@@ -1,3 +1,4 @@
+import { namedSentence } from './nameList';
 import { formatCount } from '../text';
 import { codicon, el } from './dom';
 import { formatDownloads, severityLabel } from './format';
@@ -130,8 +131,12 @@ function statusMark(icon: string, kind: string, label: string): HTMLElement {
   );
 }
 
+/** The count is all the row shows; its name gives the first few projects, and the details the rest. */
 function projectCount(projects: readonly string[]): HTMLElement {
-  const label = `Installed in ${formatCount(projects.length, 'project')}: ${projects.join(', ')}`;
+  const label = namedSentence({
+    before: `Installed in ${formatCount(projects.length, 'project')}: `,
+    names: projects,
+  });
   return el(
     'span',
     { attributes: { 'aria-label': label }, className: 'project-count', title: label },

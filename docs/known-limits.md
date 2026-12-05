@@ -109,10 +109,32 @@ including the ones that are only features not built yet:
   password, an `Authorization` header or a `Bearer` value. It cannot recognise every secret.
 - **What you can do:** check a log before you share it.
 
+### Projects in skipped or excluded folders are not listed
+
+- **What you see:** no project is listed from a `.git`, `node_modules` or `.vscode-test` folder (the
+  last holds the copy of VS Code an extension's tests download), from the build and vendor folders
+  each manager's guide names, or from a path that your `files.exclude` or `search.exclude` setting
+  sets to `true` for that workspace folder.
+- **Why:** those folders hold other packages' manifests, which are not your projects, and your
+  excludes say what you do not want searched. A pattern that applies only `when` a file beside it
+  exists, and a pattern with a comma outside `{…}` or a brace without its pair, is not applied: the
+  search takes one pattern, which cannot hold them.
+- **Before trust:** the workspace's own `.vscode/settings.json` can set these excludes, so a
+  repository can hide its own projects from the view. That only ever lists fewer; it never changes
+  what is sent or run for the projects that are listed. The files that make a manager more careful
+  are found whatever the excludes say: Python's `uv.toml` (which can name an index that keeps a
+  project's names off PyPI) and environments (`pyvenv.cfg`), and Go's `go.work`. A workspace root
+  that is hidden while its members are not (a Cargo `[workspace]`, a Maven aggregator) leaves each
+  member listed as a project of its own.
+- **What you can do:** to list a hidden project, set its pattern to `false` in the workspace's
+  settings, or remove it, and Refresh.
+
 ### Very large repositories
 
-- **What you see:** packages past the first 1,000 are marked as not looked up (Cargo, Go, Python,
-  Maven and Dart), and a very large repository is slow to list.
+- **What you see:** past 1,000 project files of one kind, only 1,000 are read, with a warning
+  (JavaScript, Go, Python, Maven and Dart; Cargo lists none, as
+  [below](#very-large-cargo-workspaces-list-no-projects)). Packages past the first 1,000 are marked
+  as not looked up (Cargo, Go, Python, Maven and Dart), and a very large repository is slow to list.
 - **Why:** the repository chooses how many dependencies it declares, and each is a request. The cap
   stops a manifest making the extension send tens of thousands of them.
 - **What you can do:** open a smaller folder.

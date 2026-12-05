@@ -4,24 +4,35 @@ import * as vscode from 'vscode';
 
 import { readTextIfPresent, readTextUpTo } from '../../../../src/family/extension/fileText';
 import { filesOnDisk } from '../../../../src/family/extension/workspaceFolder';
+import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import { parentFolderPath } from './diskPaths';
 import type { WorkspaceFiles } from './projects';
 import { MAX_PROJECTS } from './projects';
 
 /**
- * Folders that are never a project's own: version control, other ecosystems' packages, the usual
- * names of an environment, and what a build leaves. An environment under any other name is found by
- * its `pyvenv.cfg`.
+ * Folders that are never a project's own: the usual names of an environment, and what a build
+ * leaves. An environment under any other name is found by its `pyvenv.cfg`.
  */
-const EXCLUDED =
-  '**/{.git,node_modules,.venv,venv,.tox,.nox,__pypackages__,site-packages,dist,build,.eggs}/**';
+const EXCLUDED = [
+  '.venv',
+  'venv',
+  '.tox',
+  '.nox',
+  '__pypackages__',
+  'site-packages',
+  'dist',
+  'build',
+  '.eggs',
+];
 
 /** The names a requirements file goes by, and any text file directly in a `requirements` folder. */
 const REQUIREMENTS =
   '**/{requirements.txt,requirements-*.txt,requirements_*.txt,*-requirements.txt,*_requirements.txt,requirements/*.txt}';
 
-/** Environments are looked for everywhere but in the two folders too large to be worth walking. */
-const ENVIRONMENT_EXCLUDED = '**/{.git,node_modules}/**';
+/** Environments are looked for everywhere but in the folders every manager leaves out. */
+const ENVIRONMENT_EXCLUDED: readonly string[] = [];
+
+const projectSearch = { excludedFolders: EXCLUDED, maxResults: MAX_PROJECTS + 1 };
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
@@ -30,10 +41,17 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   async findFiles() {
     // One more than is read, so a repository with too many is noticed rather than cut silently.
     const [pyprojects, requirements, environments, uvTomls] = await Promise.all([
-      vscode.workspace.findFiles('**/pyproject.toml', EXCLUDED, MAX_PROJECTS + 1),
-      vscode.workspace.findFiles(REQUIREMENTS, EXCLUDED, MAX_PROJECTS + 1),
-      vscode.workspace.findFiles('**/pyvenv.cfg', ENVIRONMENT_EXCLUDED, MAX_PROJECTS),
-      vscode.workspace.findFiles('**/uv.toml', EXCLUDED, MAX_PROJECTS + 1),
+      findWorkspaceFiles('**/pyproject.toml', projectSearch),
+      findWorkspaceFiles(REQUIREMENTS, projectSearch),
+      // These two only make the projects beside them more careful: an environment's own files are
+      // not projects, and a uv.toml can name an index that keeps a project's names off PyPI. The
+      // workspace's own settings, which apply before trust, must not hide either.
+      findWorkspaceFiles('**/pyvenv.cfg', {
+        excludedFolders: ENVIRONMENT_EXCLUDED,
+        maxResults: MAX_PROJECTS,
+        userExcludes: false,
+      }),
+      findWorkspaceFiles('**/uv.toml', { ...projectSearch, userExcludes: false }),
     ]);
     // Only files on this disk: a project's folder is where uv or Poetry runs.
     const strings = (uris: readonly vscode.Uri[]): string[] =>

@@ -1,3 +1,4 @@
+import { renderNamedNotice } from '../../../../src/family/webview/nameList';
 import type { HostBridge } from '../../../../src/family/webview/bootstrap';
 import type { ChangeState } from '../../../../src/family/webview/changeState';
 import { titleReason } from '../../../../src/family/webview/changeState';
@@ -453,8 +454,13 @@ export class PackageManagerApp {
 
     if (unchecked.length > 0) {
       container.append(
-        notice(
-          `${formatCount(unchecked.length, 'module was', 'modules were')} not checked for ${kind === 'updates' ? 'updates' : 'vulnerabilities'}: ${unchecked.join(', ')}.`,
+        renderNamedNotice(
+          {
+            after: '.',
+            before: `${formatCount(unchecked.length, 'module was', 'modules were')} not checked for ${kind === 'updates' ? 'updates' : 'vulnerabilities'}: `,
+            key: `unchecked-${kind}`,
+            names: unchecked,
+          },
           'warning',
         ),
       );

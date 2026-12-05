@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 
 import { readTextUpTo } from '../../../../src/family/extension/fileText';
+import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
 import { localFolders, MAX_PROJECTS } from './projects';
 
 /** Vendored sources and fixtures hold go.mod files of their own, which are not the project's. */
-const EXCLUDED = '**/{vendor,node_modules,.git,testdata}/**';
+const EXCLUDED = ['vendor', 'testdata'];
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
@@ -14,8 +15,14 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   async findFiles() {
     // One more than is read, so a repository with too many is noticed rather than cut silently.
     const [goMods, goWorks] = await Promise.all([
-      vscode.workspace.findFiles('**/go.mod', EXCLUDED, MAX_PROJECTS + 1),
-      vscode.workspace.findFiles('**/go.work', EXCLUDED, MAX_PROJECTS),
+      findWorkspaceFiles('**/go.mod', { excludedFolders: EXCLUDED, maxResults: MAX_PROJECTS + 1 }),
+      // A go.work only decides which modules belong together, so the workspace's own settings,
+      // which apply before trust, do not hide one.
+      findWorkspaceFiles('**/go.work', {
+        excludedFolders: EXCLUDED,
+        maxResults: MAX_PROJECTS,
+        userExcludes: false,
+      }),
     ]);
 
     // Only files on this machine's disk: a folder of another scheme is not a local folder.

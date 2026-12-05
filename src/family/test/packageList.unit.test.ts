@@ -97,6 +97,20 @@ describe('package list actions and rows', () => {
         () => undefined,
       );
 
+    it('names the first few projects in the count’s name, and how many more, for a large workspace', () => {
+      const projects = Array.from({ length: 40 }, (_, index) => `p${String(index + 1)}`);
+      const count = renderPackageRow(
+        { id: 'a/b', key: 'installed:a/b', placeholder: 'C', projects, versions: ['1.0.0'] },
+        () => undefined,
+      ).querySelector('.project-count');
+
+      assert.equal(count?.textContent, '40 projects');
+      assert.equal(
+        count?.getAttribute('aria-label'),
+        'Installed in 40 projects: p1, p2, p3, p4, p5 and 35 more',
+      );
+    });
+
     it('shows the note in the footer, with the whole text as its tooltip', () => {
       const note = 'Needs a new constraint: 2.0.0 is outside ^1.0.';
       const shown = row(note).querySelector('.package-footer .row-note');

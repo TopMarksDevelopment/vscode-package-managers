@@ -66,6 +66,20 @@ describe('the advisories of what is installed', () => {
     );
   });
 
+  it('names the first few projects an advisory affects, and every one behind Show all', () => {
+    const many = Array.from({ length: 9 }, (_, index) => ({
+      ...API,
+      projectName: `p${String(index + 1)}`,
+    }));
+    const entry = (draw(many) as HTMLElement).querySelector('.vulnerability-list > li');
+
+    assert.match(
+      entry?.textContent ?? '',
+      /^Critical severity SSRF: 1\.6\.0 in p1, 1\.6\.0 in p2, 1\.6\.0 in p3, 1\.6\.0 in p4, 1\.6\.0 in p5 and 4 more/u,
+    );
+    assert.equal(entry?.querySelectorAll('.show-all-list li').length, 9);
+  });
+
   it('names a single severity without "most severe", and says versions when they differ', () => {
     const only = draw([API]) as HTMLElement;
     const several = draw([API, { ...WEB, version: '1.5.0' }]) as HTMLElement;

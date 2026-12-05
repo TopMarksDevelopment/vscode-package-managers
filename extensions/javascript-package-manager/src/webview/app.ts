@@ -1,3 +1,4 @@
+import { renderNamedNotice } from '../../../../src/family/webview/nameList';
 import type { HostBridge } from '../../../../src/family/webview/bootstrap';
 import {
   DetailsFocus,
@@ -392,8 +393,13 @@ export class PackageManagerApp {
 
       if (gaps.length > 0) {
         container.append(
-          notice(
-            `${formatCount(gaps.length, 'package was', 'packages were')} not checked for ${kind === 'updates' ? 'updates' : 'vulnerabilities'}: ${gaps.join(', ')}.`,
+          renderNamedNotice(
+            {
+              after: '.',
+              before: `${formatCount(gaps.length, 'package was', 'packages were')} not checked for ${kind === 'updates' ? 'updates' : 'vulnerabilities'}: `,
+              key: `unchecked-${kind}`,
+              names: gaps,
+            },
             'warning',
           ),
         );

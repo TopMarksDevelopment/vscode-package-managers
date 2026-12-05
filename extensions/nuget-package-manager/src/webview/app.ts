@@ -1,3 +1,4 @@
+import { renderNamedNotice } from '../../../../src/family/webview/nameList';
 import type {
   ExtensionToWebviewMessage,
   PackageTab,
@@ -397,8 +398,13 @@ export class PackageManagerApp {
 
       if (unchecked.length > 0) {
         container.append(
-          notice(
-            `${formatCount(unchecked.length, 'installed package comes', 'installed packages come')} from sources that report no vulnerability data, so ${unchecked.length === 1 ? 'it was' : 'they were'} not checked: ${unchecked.map((installedPackage) => installedPackage.id).join(', ')}.`,
+          renderNamedNotice(
+            {
+              after: '.',
+              before: `${formatCount(unchecked.length, 'installed package comes', 'installed packages come')} from sources that report no vulnerability data, so ${unchecked.length === 1 ? 'it was' : 'they were'} not checked: `,
+              key: 'unchecked-vulnerabilities',
+              names: unchecked.map((installedPackage) => installedPackage.id),
+            },
             'warning',
           ),
         );

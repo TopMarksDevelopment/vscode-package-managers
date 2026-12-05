@@ -1,3 +1,4 @@
+import { renderNamedNotice } from '../../../../src/family/webview/nameList';
 import type { HostBridge } from '../../../../src/family/webview/bootstrap';
 import {
   DetailsFocus,
@@ -462,7 +463,7 @@ export class PackageManagerApp {
       unchecked,
       kind === 'updates' ? 'updates' : 'vulnerabilities',
     )) {
-      container.append(notice(text, 'warning'));
+      container.append(renderNamedNotice(text, 'warning'));
     }
 
     if (packages.length === 0) {

@@ -1179,7 +1179,9 @@ describe('Cargo PackageManagerApp', () => {
 
       assert.equal(origin[0], 'Built in');
       assert.match(origin[1] ?? '', /Declared in \.cargo\/config\.toml/u);
-      assert.match(origin[1] ?? '', /Used by app, library/u);
+      assert.deepEqual(texts(open([CRATES_IO, PRIVATE]), '.source-names'), [
+        'Used by app, library',
+      ]);
       assert.match(
         texts(open([CRATES_IO, MINE]), '.source-origin')[1] ?? '',
         /a token is set for it/u,

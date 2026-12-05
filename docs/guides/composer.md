@@ -119,16 +119,18 @@ and it differs in smaller ways too, such as how it files a repository. Update Co
 
 ## Where a package is looked up
 
-Projects are every `composer.json` outside `vendor/`, `node_modules` and build output. Reading needs
-neither PHP nor Composer: lookups are requests made by the extension, at most ten at a time to each
-repository, which identify this extension and how to reach its maintainers, as Packagist asks. Each
-package is looked up through the first project that declares it, in the order Composer searches that
-project's repositories (its own, then the global ones, then Packagist), honouring `only`, `exclude`
-and `canonical`; other projects that declare it against a different set are named in a warning. Only
-Packagist and `composer` repositories that serve the v2 protocol can be asked. A package that only a
-`vcs`, `path`, `artifact` or v1 repository could offer is listed with its lookup skipped, never
-reported as missing. Advisories are requested from Packagist alone, for packages Packagist supplied
-and a lockfile pins, so a private package's name is not sent to it for that.
+Projects are every `composer.json` outside `vendor/`, build output,
+[the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+and what your excludes hide. Reading needs neither PHP nor Composer: lookups are requests made by
+the extension, at most ten at a time to each repository, which identify this extension and how to
+reach its maintainers, as Packagist asks. Each package is looked up through the first project that
+declares it, in the order Composer searches that project's repositories (its own, then the global
+ones, then Packagist), honouring `only`, `exclude` and `canonical`; other projects that declare it
+against a different set are named in a warning. Only Packagist and `composer` repositories that
+serve the v2 protocol can be asked. A package that only a `vcs`, `path`, `artifact` or v1 repository
+could offer is listed with its lookup skipped, never reported as missing. Advisories are requested
+from Packagist alone, for packages Packagist supplied and a lockfile pins, so a private package's
+name is not sent to it for that.
 
 ## Private repositories and credentials
 

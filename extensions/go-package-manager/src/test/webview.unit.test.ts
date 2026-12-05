@@ -848,7 +848,15 @@ describe('Go PackageManagerApp: Sources', () => {
     },
     {
       coverCount: 7,
-      covers: ['corp.example/a', 'corp.example/b', '<img src=x onerror=alert(1)>'],
+      covers: [
+        'corp.example/a',
+        'corp.example/b',
+        '<img src=x onerror=alert(1)>',
+        'corp.example/d',
+        'corp.example/e',
+        'corp.example/f',
+        'corp.example/g',
+      ],
       key: 'private:0',
       kind: 'private',
       name: 'corp.example/*',
@@ -885,8 +893,13 @@ describe('Go PackageManagerApp: Sources', () => {
       /A credential from your \.netrc is sent to it/u,
     );
     assert.match(
-      texts(harness, '.source-origin')[2] ?? '',
-      /Covers 7 modules: corp\.example\/a, corp\.example\/b, <img src=x onerror=alert\(1\)>, …/u,
+      texts(harness, '.source-names')[0] ?? '',
+      /^Covers 7 modules: corp\.example\/a, corp\.example\/b, <img src=x onerror=alert\(1\)>, corp\.example\/d, corp\.example\/e and 2 more/u,
+    );
+    assert.equal(
+      harness.document.querySelectorAll('.source-names .show-all-list li').length,
+      7,
+      'Show all lists every module the pattern covers',
     );
     assert.equal(
       harness.document.querySelector('.source img'),

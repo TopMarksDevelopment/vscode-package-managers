@@ -7,10 +7,13 @@ import {
   writeRefusal,
 } from '../../../../src/family/extension/fileWrites';
 import { localFolderPaths } from '../../../../src/family/extension/workspaceFolder';
+import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import { foldersOnDisk, manifestsOnDisk } from './localFiles';
 import type { WorkspaceFiles } from './projects';
+import { MAX_PROJECTS } from './projects';
 
-const EXCLUDED = '**/{node_modules,.git,out,dist,build,.next,.nuxt,coverage}/**';
+/** Build output, which holds copies of the package.json files it was built from. */
+const EXCLUDED = ['out', 'dist', 'build', '.next', '.nuxt', 'coverage'];
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
@@ -50,7 +53,13 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   },
 
   async findManifests() {
-    return manifestsOnDisk(await vscode.workspace.findFiles('**/package.json', EXCLUDED));
+    // One more than is read, so a repository with too many is noticed rather than cut silently.
+    return manifestsOnDisk(
+      await findWorkspaceFiles('**/package.json', {
+        excludedFolders: EXCLUDED,
+        maxResults: MAX_PROJECTS + 1,
+      }),
+    );
   },
 
   hasUnsavedChanges: (location) =>

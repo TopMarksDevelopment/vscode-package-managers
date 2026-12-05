@@ -13,8 +13,9 @@ The first release. Every tab and rule is described in the
 
 #### See what you use
 
-- Every `package.json` in your workspace folders, for npm, pnpm, Yarn and Bun. Each project's
-  manager comes from its `packageManager` field, an unambiguous lockfile or the
+- Every `package.json` in your workspace folders, outside build and vendor folders and what your
+  `files.exclude` and `search.exclude` hide, up to 1,000, for npm, pnpm, Yarn and Bun. Each
+  project's manager comes from its `packageManager` field, an unambiguous lockfile or the
   `topMarksJavaScriptPackageManager.defaultPackageManager` setting.
 - **Installed**, with the version the lockfile (or the installed copy) records. A package whose
   version nothing says is marked, never assumed.

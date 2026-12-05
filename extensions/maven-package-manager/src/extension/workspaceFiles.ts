@@ -6,17 +6,21 @@ import {
   isInsideWorkspaceFolder,
   localFolderPaths,
 } from '../../../../src/family/extension/workspaceFolder';
+import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './files';
 
-/** Folders that are never a project's own: version control, a build's output, other ecosystems. */
-const EXCLUDED = '**/{.git,node_modules,target,.mvn}/**';
+/** Folders that are never a project's own: a build's output and Maven's wrapper. */
+const EXCLUDED = ['target', '.mvn'];
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
   displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
 
   async findPoms(max) {
-    const uris = await vscode.workspace.findFiles('**/pom.xml', EXCLUDED, max);
+    const uris = await findWorkspaceFiles('**/pom.xml', {
+      excludedFolders: EXCLUDED,
+      maxResults: max,
+    });
     // Only files on this machine's disk: a folder of another scheme is not a local folder.
     return uris.filter((uri) => uri.scheme === 'file').map((uri) => uri.toString());
   },

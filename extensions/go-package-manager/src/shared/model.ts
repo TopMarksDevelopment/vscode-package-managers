@@ -165,7 +165,7 @@ export interface InstalledPackage {
 
 /** One row of the Sources tab. Nothing here is an address, a user name, a password or a path. */
 export interface GoSource {
-  /** How many modules of the workspace a pattern covers; paths are listed up to a few. */
+  /** How many modules of the workspace a pattern covers, and their paths. */
   readonly coverCount?: number;
   readonly covers?: readonly string[];
   /** A credential is sent to this proxy, and from which place: never which user or what value. */

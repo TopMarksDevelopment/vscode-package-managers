@@ -12,7 +12,8 @@ The first release. Every tab and rule is described in the [user guide](../../doc
 
 #### See what you use
 
-- Every `go.mod` in your workspace folders, with `go.work` workspaces read as Go reads them.
+- Every `go.mod` in your workspace folders, outside build and vendor folders and what your
+  `files.exclude` and `search.exclude` hide, with `go.work` workspaces read as Go reads them.
 - **Installed**, with each requirement's version from `go.mod`, marked when it is a pseudo-version,
   is replaced, or has no hash in `go.sum`.
 - **Sources**: your `GOPROXY` entries, `GOPRIVATE`, `GONOPROXY` and `GONOSUMDB`, and where

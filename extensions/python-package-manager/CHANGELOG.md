@@ -12,8 +12,9 @@ The first release. Every tab and rule is described in the [user guide](../../doc
 
 #### See what you use
 
-- Every `pyproject.toml` (uv or Poetry) and every requirements file in your workspace folders, with
-  uv workspaces read as uv reads them.
+- Every `pyproject.toml` (uv or Poetry) and every requirements file in your workspace folders,
+  outside build and vendor folders and what your `files.exclude` and `search.exclude` hide, with uv
+  workspaces read as uv reads them.
 - **Installed**, with each dependency's version from `uv.lock` or `poetry.lock`, or from an exact
   pin in a requirements file.
 - **Sources**: PyPI and every index your projects and your own configuration name, and whether a

@@ -438,6 +438,30 @@ input[type='checkbox']:disabled {
   vertical-align: text-bottom;
 }
 
+/*
+ * The whole list behind a sentence that names its first few. The summary takes the link colour, as
+ * an inline link does, so it reads as something to click within the text and not as another action.
+ */
+.show-all {
+  margin-top: 2px;
+}
+
+.show-all > summary {
+  width: fit-content;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.show-all > summary:hover {
+  color: var(--vscode-textLink-activeForeground);
+}
+
+.show-all-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 /* VS Code puts this class on the body when the user has asked for less motion; the icon stays, still. */
 .vscode-reduce-motion .codicon.codicon-modifier-spin {
   animation: none;
@@ -790,7 +814,8 @@ input[type='checkbox']:disabled {
 }
 
 .source-location,
-.source-origin {
+.source-origin,
+.source-names {
   overflow: hidden;
   font-size: 10px;
   line-height: 14px;
@@ -798,8 +823,12 @@ input[type='checkbox']:disabled {
   white-space: nowrap;
 }
 
-/* Provenance decides which actions are allowed, so it wraps rather than being truncated. */
-.source-origin {
+/*
+ * Provenance decides which actions are allowed, so it wraps rather than being truncated, as does
+ * what uses the source, whose full list is behind Show all.
+ */
+.source-origin,
+.source-names {
   overflow-wrap: anywhere;
   white-space: normal;
 }

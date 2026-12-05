@@ -12,7 +12,8 @@ The first release. Every tab and rule is described in the [user guide](../../doc
 
 #### See what you use
 
-- Every `pom.xml` in your workspace folders, with the aggregator that lists each as a module.
+- Every `pom.xml` in your workspace folders, outside build and vendor folders and what your
+  `files.exclude` and `search.exclude` hide, with the aggregator that lists each as a module.
 - **Installed**, with each dependency's version worked out as Maven builds its model: parents,
   inherited properties, managed versions and imported BOMs. Parent POMs and BOMs outside the
   workspace are fetched as data.

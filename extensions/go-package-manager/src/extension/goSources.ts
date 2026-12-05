@@ -137,7 +137,6 @@ function withholding(
 
 const MAX_PATTERNS = 100;
 const MAX_PATTERN_CHARACTERS = 200;
-const COVERED_LISTED = 5;
 
 const THEN: Readonly<Record<string, string>> = {
   ',': 'If it answers 404 or 410, the next is asked.',
@@ -254,7 +253,9 @@ export function buildSources(facts: SourceFacts, projects: readonly ProjectSumma
 
       rows.push({
         coverCount: covered.length,
-        covers: covered.slice(0, COVERED_LISTED),
+        // All of them: the view says the first few and keeps the rest behind Show all. There are
+        // no more than the modules discovery reads.
+        covers: covered,
         key: `${kind}:${String(index)}`,
         kind,
         name: shown,

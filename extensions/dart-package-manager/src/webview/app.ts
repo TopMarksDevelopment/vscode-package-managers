@@ -1,3 +1,4 @@
+import { renderNamedNotice } from '../../../../src/family/webview/nameList';
 import { formatCount } from '../../../../src/family/text';
 import type { HostBridge } from '../../../../src/family/webview/bootstrap';
 import type { ChangeState } from '../../../../src/family/webview/changeState';
@@ -472,7 +473,7 @@ export class PackageManagerApp {
       unchecked,
       kind === 'updates' ? 'updates' : 'vulnerabilities',
     )) {
-      container.append(notice(text, 'warning'));
+      container.append(renderNamedNotice(text, 'warning'));
     }
 
     if (packages.length === 0) {

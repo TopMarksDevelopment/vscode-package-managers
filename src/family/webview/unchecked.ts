@@ -1,4 +1,6 @@
 import { formatCount } from '../text';
+import type { NamedText } from './nameList';
+import { namesInBrief } from './nameList';
 
 export function distinct(values: readonly (string | undefined)[]): string[] {
   return [...new Set(values.filter((value): value is string => value !== undefined))];
@@ -21,27 +23,34 @@ export interface UncheckedPackage {
 export function uncheckedNotices(
   packages: readonly UncheckedPackage[],
   about: 'updates' | 'vulnerabilities',
-): string[] {
+): NamedText[] {
   const nowhere = packages.filter((entry) => !entry.checkedSomewhere);
   const partly = packages.filter((entry) => entry.checkedSomewhere);
-  const notices: string[] = [];
+  const notices: NamedText[] = [];
 
   if (nowhere.length > 0) {
-    notices.push(
-      `${formatCount(nowhere.length, 'package was', 'packages were')} not checked for ${about}: ${nowhere.map((entry) => entry.name).join(', ')}. ${why(nowhere)}`,
-    );
+    notices.push({
+      after: `. ${why(nowhere)}`,
+      before: `${formatCount(nowhere.length, 'package was', 'packages were')} not checked for ${about}: `,
+      key: `unchecked-${about}`,
+      names: nowhere.map((entry) => entry.name),
+    });
   }
 
   if (partly.length > 0) {
-    const where = partly
-      .map(
-        (entry) => `${entry.name} in ${distinct(entry.gaps.map((gap) => gap.project)).join(', ')}`,
-      )
-      .join('; ');
+    const projects = partly.map((entry) => distinct(entry.gaps.map((gap) => gap.project)));
 
-    notices.push(
-      `${formatCount(partly.length, 'package was', 'packages were')} checked for ${about} in some projects and not in others. Not checked: ${where}. ${why(partly)}`,
-    );
+    notices.push({
+      after: `. ${why(partly)}`,
+      before: `${formatCount(partly.length, 'package was', 'packages were')} checked for ${about} in some projects and not in others. Not checked: `,
+      // The full list names every project; the sentence, the first few of each package's.
+      full: partly.map((entry, index) => `${entry.name} in ${(projects[index] ?? []).join(', ')}`),
+      key: `unchecked-${about}-partly`,
+      names: partly.map(
+        (entry, index) => `${entry.name} in ${namesInBrief(projects[index] ?? [])}`,
+      ),
+      separator: '; ',
+    });
   }
 
   return notices;

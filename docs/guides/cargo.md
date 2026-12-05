@@ -74,7 +74,8 @@ more than one project.
 ## How crates are read and looked up
 
 Projects are every `Cargo.toml` with a `[package]` or a `[workspace]`, outside `target/`, `vendor/`,
-`node_modules` and `.git`. Reading needs neither Rust nor Cargo: manifests, lockfiles and Cargo's
+[the folders every manager skips](../known-limits.md#projects-in-skipped-or-excluded-folders-are-not-listed)
+and what your excludes hide. Reading needs neither Rust nor Cargo: manifests, lockfiles and Cargo's
 configuration are read by the extension, and lookups are requests it makes to crates.io's sparse
 index and API, which identify this extension and how to reach its maintainers, as crates.io asks.
 Every crate with a locked version is looked up in the background, at most ten at a time and at most

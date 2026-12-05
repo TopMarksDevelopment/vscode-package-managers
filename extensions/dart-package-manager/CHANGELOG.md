@@ -12,8 +12,9 @@ The first release. Every tab and rule is described in the [user guide](../../doc
 
 #### See what you use
 
-- Every `pubspec.yaml` in your workspace folders, with pub workspaces and `pubspec_overrides.yaml`
-  read as pub reads them, and Flutter projects marked.
+- Every `pubspec.yaml` in your workspace folders, outside build and vendor folders and what your
+  `files.exclude` and `search.exclude` hide, with pub workspaces and `pubspec_overrides.yaml` read
+  as pub reads them, and Flutter projects marked.
 - **Installed**, with each dependency's version from `pubspec.lock`, its section and its source.
 - **Sources**: the default repository and each `hosted:` address, with whether a token goes to it.
 - **Browse** searches the names of pub.dev's most used packages on your machine, so nothing you type

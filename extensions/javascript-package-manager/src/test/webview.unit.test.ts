@@ -287,6 +287,49 @@ describe('JavaScript PackageManagerApp', () => {
     assert.doesNotMatch(harness.document.body.textContent ?? '', /was not checked for/u);
   });
 
+  it('names the first few unchecked packages and puts all of them behind Show all, open across redraws', async () => {
+    const unknown = Array.from({ length: 213 }, (_, index) =>
+      installedPackage({
+        id: `unchecked-${String(index + 1).padStart(3, '0')}`,
+        installs: [
+          {
+            kind: 'runtime',
+            projectName: 'web',
+            projectUri: WEB.uri,
+            range: '^1.0.0',
+            vulnerabilities: [],
+          },
+        ],
+        ranges: ['^1.0.0'],
+        vulnerabilityCheckGap: 'Not checked: no lockfile or installed copy says which version.',
+      }),
+    );
+    const harness = mount({ projectFilter: '', query: '', tab: 'vulnerable' });
+    const post = () =>
+      harness.app.handleMessage({ state: state({ packages: [AXIOS, ...unknown] }), type: 'state' });
+
+    post();
+
+    const notice = harness.document.querySelector('.notice.warning');
+    assert.match(
+      notice?.textContent ?? '',
+      /^213 packages were not checked for vulnerabilities: unchecked-001, unchecked-002, unchecked-003, unchecked-004, unchecked-005 and 208 more\.Show all 213/u,
+    );
+    assert.equal(notice?.querySelectorAll('.show-all-list li').length, 213);
+
+    const details = notice?.querySelector('details');
+    assert.ok(details);
+    details.open = true;
+    // The browser says a details element opened in a task of its own.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    post();
+
+    assert.equal(
+      harness.document.querySelector('.notice.warning details')?.hasAttribute('open'),
+      true,
+    );
+  });
+
   it('hides the filters and forgets them when asked, and the toolbar while a package is open', () => {
     const harness = mount({ projectFilter: API.uri, query: 'ax', tab: 'installed' });
     harness.app.handleMessage({ state: state({ includePrerelease: true }), type: 'state' });
