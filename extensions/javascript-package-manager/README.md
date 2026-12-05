@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, install, update and remove JavaScript dependencies across every `package.json` in your
 workspace, for npm, pnpm, Yarn and Bun projects side by side.
 
+<img src="images/updates.png" width="400" alt="The JavaScript Package Manager's Updates tab: outdated npm packages from two demo projects, such as axios 0.21.1 and express 4.17.1, each with its newer version, a vulnerability mark where one applies and an Update button">
+<img src="images/details.png" width="400" alt="The details of lodash, opened from the Vulnerable tab: its known advisories listed by severity, the version each demo project declares (4.17.15 and 4.17.21), and Update and Uninstall buttons">
+
 ## Project links
 
 - [Getting started](#getting-started)

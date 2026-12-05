@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, update and change the module requirements of every `go.mod` in your workspace, through your
 own Go and your own module proxy.
 
+<img src="images/updates.png" width="400" alt="The Go Package Manager's Updates tab: outdated modules from a demo go.mod, such as github.com/gin-gonic/gin v1.7.0 and golang.org/x/text v0.3.7, each with its newer version">
+<img src="images/details.png" width="400" alt="The details of github.com/gin-gonic/gin, opened from the Vulnerable tab: the advisories that affect v1.7.0, listed by severity, and the module that requires it">
+
 ## Project links
 
 - [Getting started](#getting-started)

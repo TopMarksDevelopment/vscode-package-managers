@@ -33,6 +33,8 @@ _**Something wrong?**
 
 The shared Activity Bar home for the Top Marks package manager extensions.
 
+<img src="images/where-to-click.png" width="360" alt="The Activity Bar with the Top Marks Package Managers icon outlined, and its side bar listing the eight managers, Cargo to Python, each a collapsed view to open">
+
 ## Project links
 
 - [Getting started](#getting-started)

@@ -34,6 +34,9 @@ _**Something wrong?**
 Browse, install, update and remove the Rust crates of every `Cargo.toml` in your workspace, through
 Cargo itself.
 
+<img src="images/updates.png" width="400" alt="The Cargo Package Manager's Updates tab: outdated crates from a demo Cargo.toml, such as tokio 1.20.0 and regex 1.5.4, each with its newer version and the new requirement an update needs">
+<img src="images/details.png" width="400" alt="The details of tokio, opened from the Vulnerable tab: the advisories that affect the locked 1.20.0, the project that declares it, and the crate's version, licence and features">
+
 ## Project links
 
 - [Getting started](#getting-started)
