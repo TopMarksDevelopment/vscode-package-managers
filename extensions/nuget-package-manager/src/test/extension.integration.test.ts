@@ -368,7 +368,11 @@ suite('Top Marks NuGet Package Manager extension', function () {
         .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools');
       assert.equal(installed?.updateVersion, '1.1.0');
 
-      await harness.provider.receive({ ids: ['Fixture.Tools'], type: 'updatePackages' });
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString()],
+        type: 'updatePackages',
+      });
       assert.match(
         await readFile(appUri.fsPath, 'utf8'),
         /Include="Fixture\.Tools" Version="1\.1\.0"/u,
