@@ -15,6 +15,7 @@ import type {
   SearchResultItem,
   VulnerabilitySeverity,
 } from '../shared/model';
+import { consolidationBlock } from '../shared/consolidation';
 
 export interface ListActions {
   readonly consolidatePackages: (ids: string[]) => void;
@@ -37,6 +38,8 @@ export function renderPackageList(
     packages.map((installedPackage) => {
       const { installs, updateVersion } = listedInstalls(installedPackage.installs, kind, scope);
       const target = kind === 'consolidate' ? installedPackage.consolidationVersion : updateVersion;
+      // The row is listed because one of these is off the target; if none can be moved, it says why.
+      const blocked = kind === 'consolidate' ? consolidationBlock(installs, target) : undefined;
       const action =
         renderUpdateAction(kind, {
           allBlocked: installs.every((install) => install.updateBlockedReason),
@@ -48,17 +51,18 @@ export function renderPackageList(
         (kind === 'consolidate'
           ? button('Consolidate', () => actions.consolidatePackages([installedPackage.id]), {
               className: 'row-action',
-              disabled: !writable,
+              disabled: !writable || blocked !== undefined,
               key: `consolidate-package:${installedPackage.id}`,
-              // Only while it can be used: a disabled button has no reason of its own to give.
-              title: writable
-                ? `Use ${target ?? 'one version'} of ${installedPackage.id} in every project`
-                : undefined,
+              // Only while it can be used: a disabled button's reason is the row's note.
+              title:
+                writable && blocked === undefined
+                  ? `Use ${target ?? 'one version'} of ${installedPackage.id} in the chosen projects`
+                  : undefined,
             })
           : undefined);
 
       return renderPackageRow(
-        installedRow(installedPackage, installs, kind, target),
+        { ...installedRow(installedPackage, installs, kind, target), note: blocked },
         () => actions.openPackage(installedPackage.id, kind),
         action,
       );

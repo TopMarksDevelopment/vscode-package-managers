@@ -32,7 +32,9 @@ made, which program runs, and how registries and credentials are handled. Start 
 The filter button in the view's title bar, beside Refresh, hides the search box, the project picker
 and **Include prerelease**, or shows them again. Hiding forgets the text in the search box, and
 keeps the project and pre-release choices you made; Browse always has its search box and **Include
-prerelease**. The project picker appears when the workspace has more than one project.
+prerelease**. The project picker appears when the workspace has more than one project. With a
+project picked, **Update**, **Update all**, **Consolidate** and **Consolidate all** change only that
+project.
 
 Projects are every `package.json` outside build output (`out`, `dist`, `build`, `.next`, `.nuxt`,
 `coverage`),

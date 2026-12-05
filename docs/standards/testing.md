@@ -69,6 +69,11 @@ has passed:
   packages the extensions. Packaging must pass before a release; `publish.yml` packages its own
   build again. Linux also works out whether anything other than documentation changed. Documentation
   here means Markdown, `docs/`, `ai/`, the issue templates and the licence.
+- **Linux runs the Extension Host suite twice: on the latest VS Code and on the oldest supported
+  one.** The second run is a step of the same job, so it is not a check of its own. The version is
+  the lowest `engines.vscode` of the extensions, printed by `scripts/vscode-floor.mjs` and passed to
+  `vscode-test` as `--code-version`; raising the floor in the manifests moves the run with it.
+  Windows and macOS run the latest only.
 - **Linux runs the Dart manager's real-Dart tests; Windows and macOS do not.** The Linux job
   installs Dart 3.14.1 as a step (`scripts/install-dart.sh`: Dart's own archive, pinned by version
   and checked by SHA-256, like gitleaks; Flutter is not installed, as the tests use a stand-in

@@ -34,6 +34,7 @@ import {
   setToolbarVisibility,
   renderTabPanel,
   renderVulnerabilityBanner,
+  scopeUris,
   setProjectsSelected,
   setSearchPlaceholder,
 } from '../../../../src/family/webview/shell';
@@ -44,6 +45,7 @@ import type {
   WebviewToExtensionMessage,
 } from '../shared/messages';
 import { isInstallSection } from '../shared/messages';
+import { isOffTarget } from '../shared/consolidation';
 import type {
   InstalledPackage,
   PackageDetails,
@@ -368,10 +370,19 @@ export class PackageManagerApp {
       return container;
     }
 
+    const scope = this.bulkScope();
+
+    if ((kind === 'updates' || kind === 'consolidate') && packages.length > 0 && scope.refused) {
+      container.append(notice(scope.refused, 'warning'));
+    }
+
     if (kind === 'updates' && packages.length > 0) {
       container.append(
         this.listHeading(formatCount(packages.length, 'update'), 'Update all', 'update-all', () =>
-          this.host.post({ ids: packages.map((entry) => entry.id), type: 'updatePackages' }),
+          this.post(
+            'updatePackages',
+            packages.map((entry) => entry.id),
+          ),
         ),
       );
     }
@@ -383,7 +394,10 @@ export class PackageManagerApp {
           'Consolidate all',
           'consolidate-all',
           () =>
-            this.host.post({ ids: packages.map((entry) => entry.id), type: 'consolidatePackages' }),
+            this.post(
+              'consolidatePackages',
+              packages.map((entry) => entry.id),
+            ),
         ),
       );
     }
@@ -417,22 +431,39 @@ export class PackageManagerApp {
         kind,
         (install) => this.inProjectScope(install),
         this.listActions(),
-        this.writable,
+        this.writable && !scope.refused,
       ),
     );
     return container;
   }
 
   private listHeading(text: string, label: string, key: string, onClick: () => void): HTMLElement {
-    return renderListHeading(text, button(label, onClick, { disabled: !this.writable, key }));
+    return renderListHeading(
+      text,
+      button(label, onClick, { disabled: !this.writable || !!this.bulkScope().refused, key }),
+    );
   }
 
   private listActions(): Parameters<typeof renderPackageList>[3] {
     return {
-      consolidatePackages: (ids) => this.host.post({ ids, type: 'consolidatePackages' }),
+      consolidatePackages: (ids) => this.post('consolidatePackages', ids),
       openPackage: (id, origin) => this.choosePackage(id, origin),
-      updatePackages: (ids) => this.host.post({ ids, type: 'updatePackages' }),
+      updatePackages: (ids) => this.post('updatePackages', ids),
     };
+  }
+
+  /** The projects a bulk change goes to, or why none is offered (see `scopeUris`). */
+  private bulkScope(): { readonly refused?: string; readonly uris: string[] } {
+    const scope = scopeUris(this.ui.projectFilter, this.state?.projects ?? []);
+    return 'refused' in scope ? { refused: scope.refused, uris: [] } : scope;
+  }
+
+  private post(type: 'consolidatePackages' | 'updatePackages', ids: string[]): void {
+    const { refused, uris } = this.bulkScope();
+
+    if (!refused) {
+      this.host.post({ ids, projectUris: uris, type });
+    }
   }
 
   private renderBrowse(): HTMLElement {
@@ -640,8 +671,12 @@ export class PackageManagerApp {
     return this.scopedInstalls(entry).some((install) => install.vulnerabilities.length > 0);
   }
 
+  /** Listed only where Consolidate would move something in the chosen projects. */
   private isConsolidationCandidate(entry: InstalledPackage): boolean {
-    return entry.consolidationNeeded && this.scopedInstalls(entry).length > 0;
+    return (
+      entry.consolidationNeeded &&
+      this.scopedInstalls(entry).some((install) => isOffTarget(install, entry.consolidationVersion))
+    );
   }
 
   /**

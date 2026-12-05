@@ -14,6 +14,7 @@ import type {
 } from '../../shared/model';
 import { createCoalescedPoster } from '../../../../../src/family/extension/coalescedPoster';
 import { readsAsOption } from '../../../../../src/family/extension/arguments';
+import { knownProjects } from '../../../../../src/family/extension/knownProjects';
 import { toErrorMessage } from '../../../../../src/family/extension/sourcePlace';
 import {
   NO_FILTERS_BUTTON,
@@ -50,6 +51,7 @@ import { findUncheckedPackages, findVulnerablePackages } from '../packages/secur
 import { buildPackageDetails, selectDetailsVersion } from '../packages/packageDetails';
 import type { OperationPlan, PackageOperation } from '../packages/packageOperations';
 import { PackageOperationService } from '../packages/packageOperationService';
+import { planUpdateOperations, updateNeedsConfirmation } from '../packages/updateOperations';
 import { reportApplied } from '../packages/outcomeReport';
 import type { FeedOwnership } from '../packages/publisher';
 import { describePublisher } from '../packages/publisher';
@@ -421,7 +423,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'uninstallPackage':
         return this.uninstall(message.id, message.projectUris);
       case 'updatePackages':
-        return this.updatePackages(message.ids);
+        return this.updatePackages(message.ids, message.projectUris);
     }
   }
 
@@ -773,9 +775,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     version: string,
     projectUris: readonly string[],
   ): Promise<void> {
+    if (!this.assertCanWrite()) {
+      return;
+    }
+
     const projectLocations = this.knownProjectLocations(projectUris);
 
-    if (!this.assertCanWrite() || !projectLocations) {
+    if (!projectLocations) {
       return;
     }
 
@@ -797,9 +803,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   }
 
   private async uninstall(id: string, projectUris: readonly string[]): Promise<void> {
+    if (!this.assertCanWrite()) {
+      return;
+    }
+
     const projectLocations = this.knownProjectLocations(projectUris);
 
-    if (!this.assertCanWrite() || !projectLocations) {
+    if (!projectLocations) {
       return;
     }
 
@@ -811,33 +821,25 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     );
   }
 
-  private async updatePackages(ids: readonly string[]): Promise<void> {
+  private async updatePackages(
+    ids: readonly string[],
+    projectUris: readonly string[],
+  ): Promise<void> {
     if (!this.assertCanWrite()) {
       return;
     }
 
-    const wanted = new Set(ids.map((id) => id.toLowerCase()));
-    const operations = buildInstalledPackages(this.projects, this.lookups, this.includePrerelease)
-      .filter((installedPackage) => wanted.has(installedPackage.id.toLowerCase()))
-      .flatMap((installedPackage) => {
-        const byVersion = new Map<string, string[]>();
+    const projectLocations = this.knownProjectLocations(projectUris);
 
-        for (const install of installedPackage.installs) {
-          if (install.updateVersion && !install.reference.updateBlockedReason) {
-            byVersion.set(install.updateVersion, [
-              ...(byVersion.get(install.updateVersion) ?? []),
-              install.projectUri,
-            ]);
-          }
-        }
+    if (!projectLocations) {
+      return;
+    }
 
-        return [...byVersion].map(([version, projectLocations]): PackageOperation => ({
-          id: installedPackage.id,
-          kind: 'install',
-          projectLocations: [...new Set(projectLocations)],
-          version,
-        }));
-      });
+    const operations = planUpdateOperations({
+      ids,
+      packages: buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
+      projectLocations,
+    });
 
     if (operations.length === 0) {
       this.dependencies.ui.showInformation('No updates are available for the selected packages.');
@@ -857,7 +859,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       operations.length === 1 && first?.kind === 'install'
         ? `Updating ${first.id} to ${first.version}`
         : `Updating ${pluralize(new Set(operations.map((operation) => operation.id.toLowerCase())).size, 'package')}`;
-    await this.runOperation(title, operations, 'Update', operations.length > 1);
+    await this.runOperation(title, operations, 'Update', updateNeedsConfirmation(operations));
   }
 
   /**
@@ -983,16 +985,9 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
   /** Accepts only projects from the latest discovery, never paths chosen by the webview. */
   private knownProjectLocations(projectUris: readonly string[]): string[] | undefined {
-    const known = new Set(this.projects.map((project) => project.uri));
-
-    if (projectUris.some((uri) => !known.has(uri))) {
-      this.dependencies.ui.showError(
-        'A selected project is no longer in the workspace. Refresh and try again.',
-      );
-      return undefined;
-    }
-
-    return [...new Set(projectUris)];
+    return knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    )?.map((project) => project.uri);
   }
 
   private installedVersionsById(): Map<string, string[]> {

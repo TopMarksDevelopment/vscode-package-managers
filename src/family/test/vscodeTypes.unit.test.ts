@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import semver from 'semver';
 
+import { lowestVscodeFloor } from '../../../scripts/vscode-floor.mjs';
+
 const ROOT = path.join(__dirname, '..', '..', '..');
 const EXTENSIONS = path.join(ROOT, 'extensions');
 
@@ -24,16 +26,12 @@ const engines = readdirSync(EXTENSIONS, { withFileTypes: true })
     return { name: entry.name, range: manifest.engines.vscode };
   });
 
-/** The oldest VS Code any extension says it runs on. */
+/** The oldest VS Code any extension says it runs on, from the one place that works it out. */
 function lowestFloor(): semver.SemVer {
-  const floors = engines.map(({ name, range }) => {
-    const floor = semver.minVersion(range);
-    assert.ok(floor, `${name}: engines.vscode ${range}`);
+  const floor = semver.parse(lowestVscodeFloor(EXTENSIONS));
+  assert.ok(floor, 'lowestVscodeFloor');
 
-    return floor;
-  });
-
-  return floors.reduce((lowest, floor) => (semver.lt(floor, lowest) ? floor : lowest));
+  return floor;
 }
 
 // Types newer than the floor would let code call APIs that VS Code lacks, with no compile error.
