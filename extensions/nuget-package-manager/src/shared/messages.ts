@@ -73,7 +73,12 @@ export type WebviewToExtensionMessage =
       readonly projectUris: readonly string[];
       readonly type: 'uninstallPackage';
     }
-  | { readonly ids: readonly string[]; readonly type: 'updatePackages' };
+  | {
+      readonly ids: readonly string[];
+      /** The projects the view was showing: the update touches no other project. */
+      readonly projectUris: readonly string[];
+      readonly type: 'updatePackages';
+    };
 
 const MAX_TEXT = 256;
 const MAX_URI = 4096;
@@ -109,7 +114,7 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
   setSourceEnabled: (value) =>
     typeof value.enabled === 'boolean' && isText(value.name) && isUri(value.workspaceFolderUri),
   uninstallPackage: (value) => isPackageId(value.id) && isList(value.projectUris, isUri),
-  updatePackages: (value) => isList(value.ids, isPackageId),
+  updatePackages: (value) => isList(value.ids, isPackageId) && isList(value.projectUris, isUri),
 };
 
 /**

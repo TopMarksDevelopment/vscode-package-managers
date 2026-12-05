@@ -78,10 +78,12 @@ Use the project picker (shown when the workspace has more than one project) to s
 Vulnerable, Updates and Consolidate tabs to one project, and the filter button in the view's title
 bar (beside Refresh) to hide the search box, the project picker and **Include prerelease**, or show
 them again. Hiding forgets the text in the search box and keeps the project and pre-release choices
-you made. Browse always has its search box, source picker and **Include prerelease**. Select a
-package to see its details, pick a version, choose the projects to change, and select **Install**,
-**Update** or **Uninstall**. **Update** is disabled, and reads **Already on 1.2.3**, when every
-selected project has that version.
+you made. Browse always has its search box, source picker and **Include prerelease**. With a project
+picked, **Update** and **Update all** change only that project; a shared version file can still
+change others, and the confirmation names them first. Select a package to see its details, pick a
+version, choose the projects to change, and select **Install**, **Update** or **Uninstall**.
+**Update** is disabled, and reads **Already on 1.2.3**, when every selected project has that
+version.
 
 ## Managing packages
 

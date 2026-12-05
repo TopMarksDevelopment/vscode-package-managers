@@ -68,8 +68,18 @@ export type WebviewToExtensionMessage =
       readonly projectUris: readonly string[];
       readonly type: 'uninstallPackage';
     }
-  | { readonly ids: readonly string[]; readonly type: 'updatePackages' }
-  | { readonly ids: readonly string[]; readonly type: 'consolidatePackages' };
+  | {
+      readonly ids: readonly string[];
+      /** The projects the view was showing: the change touches no other project. */
+      readonly projectUris: readonly string[];
+      readonly type: 'updatePackages';
+    }
+  | {
+      readonly ids: readonly string[];
+      /** The projects the view was showing: the change touches no other project. */
+      readonly projectUris: readonly string[];
+      readonly type: 'consolidatePackages';
+    };
 
 const MAX_QUERY = 256;
 const MAX_URI = 4096;
@@ -82,7 +92,8 @@ const REGISTRY_KEY = /^(?:registry|@[a-z0-9~][a-z0-9._~-]*:registry)$/u;
 
 const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>> = {
   addSource: () => true,
-  consolidatePackages: (value) => isList(value.ids, isPackageName),
+  consolidatePackages: (value) =>
+    isList(value.ids, isPackageName) && isList(value.projectUris, isUri),
   installPackage: (value) =>
     isPackageName(value.id) &&
     isVersion(value.version) &&
@@ -106,7 +117,7 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
     (value.skip as number) <= MAX_SKIP,
   setIncludePrerelease: (value) => typeof value.includePrerelease === 'boolean',
   uninstallPackage: (value) => isPackageName(value.id) && isList(value.projectUris, isUri),
-  updatePackages: (value) => isList(value.ids, isPackageName),
+  updatePackages: (value) => isList(value.ids, isPackageName) && isList(value.projectUris, isUri),
 };
 
 /**

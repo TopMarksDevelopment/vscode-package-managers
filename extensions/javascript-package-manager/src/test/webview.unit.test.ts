@@ -217,7 +217,31 @@ describe('JavaScript PackageManagerApp', () => {
     harness.app.handleMessage({ state: state(), type: 'state' });
     (harness.document.querySelector('[data-key="update-all"]') as HTMLButtonElement).click();
 
-    assert.deepEqual(harness.posted.at(-1), { ids: ['axios'], type: 'updatePackages' });
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri, API.uri],
+      type: 'updatePackages',
+    });
+  });
+
+  it('sends only the picked project with Update all and a row Update', () => {
+    const harness = mount({ projectFilter: WEB.uri, query: '', tab: 'updates' });
+    harness.app.handleMessage({ state: state(), type: 'state' });
+    (harness.document.querySelector('[data-key="update-all"]') as HTMLButtonElement).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri],
+      type: 'updatePackages',
+    });
+
+    (harness.document.querySelector('[data-key="update:axios"]') as HTMLButtonElement).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri],
+      type: 'updatePackages',
+    });
   });
 
   it('consolidates from the Consolidate tab', () => {
@@ -227,7 +251,33 @@ describe('JavaScript PackageManagerApp', () => {
       harness.document.querySelector('[data-key="consolidate-package:axios"]') as HTMLButtonElement
     ).click();
 
-    assert.deepEqual(harness.posted.at(-1), { ids: ['axios'], type: 'consolidatePackages' });
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri, API.uri],
+      type: 'consolidatePackages',
+    });
+  });
+
+  it('sends only the picked project with Consolidate all and a row Consolidate', () => {
+    const harness = mount({ projectFilter: API.uri, query: '', tab: 'consolidate' });
+    harness.app.handleMessage({ state: state(), type: 'state' });
+    (harness.document.querySelector('[data-key="consolidate-all"]') as HTMLButtonElement).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [API.uri],
+      type: 'consolidatePackages',
+    });
+
+    (
+      harness.document.querySelector('[data-key="consolidate-package:axios"]') as HTMLButtonElement
+    ).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [API.uri],
+      type: 'consolidatePackages',
+    });
   });
 
   it('disables write actions without workspace trust', () => {

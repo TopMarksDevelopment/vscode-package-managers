@@ -43,7 +43,7 @@ import { reportChanges, runChanges } from './changeRun';
 import type { ChangeOutcome } from './changeRun';
 import type { PackageLookup } from './installedPackages';
 import type { PlannedChange } from './installPlan';
-import { planInstall } from './installPlan';
+import { planConsolidation, planInstall, planUpdates } from './installPlan';
 import { buildInstalledPackages } from './installedPackages';
 import type { Environment } from './npmrc';
 import { RegistryConfig } from './npmrc';
@@ -456,7 +456,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'removeSource':
         return this.confirmAndRemoveSource(message.key);
       case 'consolidatePackages':
-        return this.consolidate(message.ids);
+        return this.consolidate(message.ids, message.projectUris);
       case 'installPackage':
         return this.install(message.id, message.version, message.projectUris, message.kind);
       case 'loadPackageDetails':
@@ -483,7 +483,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'uninstallPackage':
         return this.uninstall(message.id, message.projectUris);
       case 'updatePackages':
-        return this.update(message.ids);
+        return this.update(message.ids, message.projectUris);
     }
   }
 
@@ -719,64 +719,50 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
   }
 
-  private async update(ids: readonly string[]): Promise<void> {
-    const plan: PlannedChange[] = [];
+  private async update(ids: readonly string[], projectUris: readonly string[]): Promise<void> {
+    const projects = this.knownProjects(projectUris);
 
-    for (const installedPackage of this.installedPackages().filter((entry) =>
-      ids.includes(entry.id),
-    )) {
-      for (const install of installedPackage.installs) {
-        const project = this.projects.find((candidate) => candidate.uri === install.projectUri);
-
-        if (project && install.updateVersion && install.kind !== 'peer') {
-          plan.push({
-            change: {
-              kind: install.kind,
-              name: installedPackage.id,
-              type: 'add',
-              version: install.updateVersion,
-            },
-            project,
-          });
-        }
-      }
+    if (!projects) {
+      return;
     }
 
     await this.apply(
       ids.length === 1
         ? `Updating ${ids[0] ?? ''}`
         : `Updating ${formatCount(ids.length, 'package')}`,
-      plan,
+      planUpdates({ ids, packages: this.installedPackages(), projects }),
     );
   }
 
-  private async consolidate(ids: readonly string[]): Promise<void> {
-    const plan: PlannedChange[] = [];
+  private async consolidate(ids: readonly string[], projectUris: readonly string[]): Promise<void> {
+    const projects = this.knownProjects(projectUris);
 
-    for (const installedPackage of this.installedPackages().filter((entry) =>
-      ids.includes(entry.id),
-    )) {
-      const target = installedPackage.consolidationVersion;
-
-      for (const install of installedPackage.installs) {
-        const project = this.projects.find((candidate) => candidate.uri === install.projectUri);
-
-        if (
-          target &&
-          project &&
-          install.kind !== 'peer' &&
-          !install.updateBlockedReason &&
-          install.declaredVersion !== target
-        ) {
-          plan.push({
-            change: { kind: install.kind, name: installedPackage.id, type: 'add', version: target },
-            project,
-          });
-        }
-      }
+    if (!projects) {
+      return;
     }
 
-    await this.apply(`Consolidating ${formatCount(ids.length, 'package')}`, plan);
+    await this.apply(
+      `Consolidating ${formatCount(ids.length, 'package')}`,
+      planConsolidation({ ids, packages: this.installedPackages(), projects }),
+    );
+  }
+
+  /**
+   * The projects a bulk change may touch: those the webview was showing, and only if every one is
+   * still in the latest discovery. A project that has gone means the view was out of date, so
+   * nothing runs rather than a guess at what was meant.
+   */
+  private knownProjects(projectUris: readonly string[]): ProjectSummary[] | undefined {
+    const projects = this.projectsFor(projectUris);
+
+    if (projects.length !== new Set(projectUris).size) {
+      this.dependencies.ui.showError(
+        'A selected project is no longer in the workspace. Refresh and try again.',
+      );
+      return undefined;
+    }
+
+    return projects;
   }
 
   private async confirmAndRemoveSource(key: string): Promise<void> {

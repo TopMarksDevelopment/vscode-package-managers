@@ -371,7 +371,11 @@ export class PackageManagerApp {
     if (kind === 'updates' && packages.length > 0) {
       container.append(
         this.listHeading(formatCount(packages.length, 'update'), 'Update all', 'update-all', () =>
-          this.host.post({ ids: packages.map((entry) => entry.id), type: 'updatePackages' }),
+          this.host.post({
+            ids: packages.map((entry) => entry.id),
+            projectUris: this.scopeUris(),
+            type: 'updatePackages',
+          }),
         ),
       );
     }
@@ -383,7 +387,11 @@ export class PackageManagerApp {
           'Consolidate all',
           'consolidate-all',
           () =>
-            this.host.post({ ids: packages.map((entry) => entry.id), type: 'consolidatePackages' }),
+            this.host.post({
+              ids: packages.map((entry) => entry.id),
+              projectUris: this.scopeUris(),
+              type: 'consolidatePackages',
+            }),
         ),
       );
     }
@@ -429,9 +437,11 @@ export class PackageManagerApp {
 
   private listActions(): Parameters<typeof renderPackageList>[3] {
     return {
-      consolidatePackages: (ids) => this.host.post({ ids, type: 'consolidatePackages' }),
+      consolidatePackages: (ids) =>
+        this.host.post({ ids, projectUris: this.scopeUris(), type: 'consolidatePackages' }),
       openPackage: (id, origin) => this.choosePackage(id, origin),
-      updatePackages: (ids) => this.host.post({ ids, type: 'updatePackages' }),
+      updatePackages: (ids) =>
+        this.host.post({ ids, projectUris: this.scopeUris(), type: 'updatePackages' }),
     };
   }
 
@@ -630,6 +640,16 @@ export class PackageManagerApp {
 
   private scopedInstalls(entry: InstalledPackage): PackageInstall[] {
     return entry.installs.filter((install) => this.inProjectScope(install));
+  }
+
+  /**
+   * The projects a bulk change is sent for: the one the picker names, or every project. The host
+   * changes no other project, so an action never reaches further than the list it was taken from.
+   */
+  private scopeUris(): string[] {
+    return this.ui.projectFilter
+      ? [this.ui.projectFilter]
+      : (this.state?.projects ?? []).map((project) => project.uri);
   }
 
   private inProjectScope(install: PackageInstall): boolean {

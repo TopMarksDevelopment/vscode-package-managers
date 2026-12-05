@@ -383,6 +383,7 @@ export class PackageManagerApp {
             () =>
               this.host.post({
                 ids: packages.map((installedPackage) => installedPackage.id),
+                projectUris: this.scopeUris(),
                 type: 'updatePackages',
               }),
             { disabled: !this.writable, key: 'update-all' },
@@ -424,7 +425,8 @@ export class PackageManagerApp {
         {
           iconFor: (key) => (key ? this.icons.get(key) : undefined),
           openPackage: (id, origin) => this.choosePackage(id, origin),
-          updatePackages: (ids) => this.host.post({ ids, type: 'updatePackages' }),
+          updatePackages: (ids) =>
+            this.host.post({ ids, projectUris: this.scopeUris(), type: 'updatePackages' }),
         },
         this.writable,
       ),
@@ -469,7 +471,8 @@ export class PackageManagerApp {
         {
           iconFor: (key) => (key ? this.icons.get(key) : undefined),
           openPackage: (id) => this.choosePackage(id, 'browse'),
-          updatePackages: (ids) => this.host.post({ ids, type: 'updatePackages' }),
+          updatePackages: (ids) =>
+            this.host.post({ ids, projectUris: this.scopeUris(), type: 'updatePackages' }),
         },
       ),
     );
@@ -690,6 +693,16 @@ export class PackageManagerApp {
 
   private scopedInstalls(installedPackage: InstalledPackage): PackageInstall[] {
     return installedPackage.installs.filter((install) => this.inProjectScope(install));
+  }
+
+  /**
+   * The projects an update is sent for: the one the picker names, or every project. The host changes
+   * no other project, so an action never reaches further than the list it was taken from.
+   */
+  private scopeUris(): string[] {
+    return this.ui.projectFilter
+      ? [this.ui.projectFilter]
+      : (this.state?.projects ?? []).map((project) => project.uri);
   }
 
   private inProjectScope(install: PackageInstall): boolean {

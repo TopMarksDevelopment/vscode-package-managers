@@ -50,6 +50,7 @@ import { findUncheckedPackages, findVulnerablePackages } from '../packages/secur
 import { buildPackageDetails, selectDetailsVersion } from '../packages/packageDetails';
 import type { OperationPlan, PackageOperation } from '../packages/packageOperations';
 import { PackageOperationService } from '../packages/packageOperationService';
+import { planUpdateOperations } from '../packages/updateOperations';
 import { reportApplied } from '../packages/outcomeReport';
 import type { FeedOwnership } from '../packages/publisher';
 import { describePublisher } from '../packages/publisher';
@@ -421,7 +422,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'uninstallPackage':
         return this.uninstall(message.id, message.projectUris);
       case 'updatePackages':
-        return this.updatePackages(message.ids);
+        return this.updatePackages(message.ids, message.projectUris);
     }
   }
 
@@ -811,33 +812,21 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     );
   }
 
-  private async updatePackages(ids: readonly string[]): Promise<void> {
-    if (!this.assertCanWrite()) {
+  private async updatePackages(
+    ids: readonly string[],
+    projectUris: readonly string[],
+  ): Promise<void> {
+    const projectLocations = this.knownProjectLocations(projectUris);
+
+    if (!this.assertCanWrite() || !projectLocations) {
       return;
     }
 
-    const wanted = new Set(ids.map((id) => id.toLowerCase()));
-    const operations = buildInstalledPackages(this.projects, this.lookups, this.includePrerelease)
-      .filter((installedPackage) => wanted.has(installedPackage.id.toLowerCase()))
-      .flatMap((installedPackage) => {
-        const byVersion = new Map<string, string[]>();
-
-        for (const install of installedPackage.installs) {
-          if (install.updateVersion && !install.reference.updateBlockedReason) {
-            byVersion.set(install.updateVersion, [
-              ...(byVersion.get(install.updateVersion) ?? []),
-              install.projectUri,
-            ]);
-          }
-        }
-
-        return [...byVersion].map(([version, projectLocations]): PackageOperation => ({
-          id: installedPackage.id,
-          kind: 'install',
-          projectLocations: [...new Set(projectLocations)],
-          version,
-        }));
-      });
+    const operations = planUpdateOperations({
+      ids,
+      packages: buildInstalledPackages(this.projects, this.lookups, this.includePrerelease),
+      projectLocations,
+    });
 
     if (operations.length === 0) {
       this.dependencies.ui.showInformation('No updates are available for the selected packages.');
