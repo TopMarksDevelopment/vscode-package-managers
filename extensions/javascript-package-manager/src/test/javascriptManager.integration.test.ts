@@ -4,6 +4,11 @@ import path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import type { Invocation } from '../../../../src/family/extension/commandRunner';
+import type { HttpClient } from '../../../../src/family/extension/http';
+import { STALE_PROJECT } from '../../../../src/family/extension/knownProjects';
+import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
+import { PackageManagerViewProvider } from '../extension/viewProvider';
 import { vscodeWorkspaceFiles } from '../extension/workspaceFiles';
 
 const EXTENSION_ID = 'TopMarksDevelopment.top-marks-javascript-package-manager';
@@ -106,5 +111,131 @@ suite('Top Marks JavaScript Package Manager extension', function () {
         await fs.rm(path.join(root, folder), { force: true, recursive: true });
       }
     }
+  });
+
+  /**
+   * Bulk changes through the real view provider, with two projects that both declare left-pad 1.0.0
+   * and a registry that offers 1.3.0. The package manager is a fake that records what it was asked
+   * to run and where, so a change reaching a project it was not sent for shows as an extra run.
+   */
+  suite('bulk changes reach only the projects they name', () => {
+    let root: string;
+    let web: string;
+    let api: string;
+
+    suiteSetup(async () => {
+      const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      assert.ok(folder, 'The tests run in a workspace folder.');
+      root = path.join(folder, 'js-bulk-scope');
+
+      for (const name of ['web', 'api']) {
+        await fs.mkdir(path.join(root, name), { recursive: true });
+        await fs.writeFile(
+          path.join(root, name, 'package.json'),
+          JSON.stringify({ dependencies: { 'left-pad': '1.0.0' }, name }),
+        );
+      }
+
+      web = vscode.Uri.file(path.join(root, 'web', 'package.json')).toString();
+      api = vscode.Uri.file(path.join(root, 'api', 'package.json')).toString();
+    });
+
+    suiteTeardown(async () => {
+      await fs.rm(root, { force: true, recursive: true });
+    });
+
+    function harness(): {
+      errors: string[];
+      provider: PackageManagerViewProvider;
+      runs: { readonly cwd: string; readonly invocation: Invocation }[];
+      dispose: () => void;
+    } {
+      const extension = vscode.extensions.getExtension(EXTENSION_ID);
+      assert.ok(extension);
+      const errors: string[] = [];
+      const runs: { readonly cwd: string; readonly invocation: Invocation }[] = [];
+      const http: HttpClient = (url) =>
+        Promise.resolve({
+          json: () =>
+            Promise.resolve({
+              'dist-tags': { latest: '1.3.0' },
+              name: 'left-pad',
+              versions: { '1.0.0': {}, '1.3.0': {} },
+            }),
+          status: url === 'https://registry.npmjs.org/left-pad' ? 200 : 404,
+          text: () => Promise.resolve(''),
+        });
+      const ui: UserInteraction = {
+        confirm: () => Promise.resolve(true),
+        openFile: () => Promise.resolve(),
+        pickMany: () => Promise.resolve(undefined),
+        showError: (message) => errors.push(message),
+        showInformation: () => undefined,
+        showWarning: (message) => errors.push(message),
+        withProgress: (_title, task) => task(() => false),
+      };
+      const subscriptions: vscode.Disposable[] = [];
+      const provider = new PackageManagerViewProvider(
+        extension.extensionUri,
+        vscode.window.createOutputChannel('JavaScript bulk scope test'),
+        subscriptions,
+        {
+          environment: () => ({}),
+          files: { ...vscodeWorkspaceFiles, findManifests: () => Promise.resolve([web, api]) },
+          http,
+          run: (invocation, cwd) => {
+            runs.push({ cwd, invocation });
+            return Promise.resolve({ code: 0, output: '' });
+          },
+          ui,
+          userNpmrc: () => undefined,
+        },
+      );
+
+      return {
+        dispose: () => {
+          provider.dispose();
+          subscriptions.forEach((subscription) => subscription.dispose());
+        },
+        errors,
+        provider,
+        runs,
+      };
+    }
+
+    test('updates only the one project it is sent for', async () => {
+      const { dispose, errors, provider, runs } = harness();
+
+      try {
+        await provider.refresh();
+        await provider.receive({ ids: ['left-pad'], projectUris: [api], type: 'updatePackages' });
+
+        assert.deepEqual(errors, []);
+        assert.deepEqual(
+          runs.map((run) => [path.relative(root, run.cwd), run.invocation.args.at(-1)]),
+          [['api', 'left-pad@1.3.0']],
+        );
+      } finally {
+        dispose();
+      }
+    });
+
+    test('runs nothing, and says so, when one of the projects is not known', async () => {
+      const { dispose, errors, provider, runs } = harness();
+
+      try {
+        await provider.refresh();
+        await provider.receive({
+          ids: ['left-pad'],
+          projectUris: [web, vscode.Uri.file(path.join(root, 'gone', 'package.json')).toString()],
+          type: 'updatePackages',
+        });
+
+        assert.deepEqual(runs, []);
+        assert.deepEqual(errors, [STALE_PROJECT]);
+      } finally {
+        dispose();
+      }
+    });
   });
 });

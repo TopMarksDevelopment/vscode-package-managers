@@ -303,6 +303,40 @@ describe('webview', () => {
     assert.equal(row?.querySelector('.package-versions')?.textContent, '2 versions4.2.0');
     buttonNamed('Update all').click();
     assert.deepEqual(lastPosted('updatePackages').ids, ['Serilog']);
+    assert.deepEqual(lastPosted('updatePackages').projectUris, [APP.uri, WORKER.uri]);
+  });
+
+  it('offers no update, and says why, past the projects a message may name', () => {
+    const many = Array.from({ length: 1001 }, (_, index) => ({
+      ...WORKER,
+      name: `P${String(index)}`,
+      uri: `file:///P${String(index)}.csproj`,
+    }));
+    const app = createApp({ feedKey: '', projectFilter: '', query: '', tab: 'updates' });
+    app.handleMessage({ state: state({ projects: [APP, WORKER, ...many] }), type: 'state' });
+
+    assert.match(root.textContent ?? '', /at most 1,000 projects\. Pick a project/u);
+    assert.equal(buttonNamed('Update all').disabled, true);
+    assert.equal(root.querySelector<HTMLButtonElement>('.package-row .row-action')?.disabled, true);
+  });
+
+  it('sends only the picked project with Update all and a row Update', () => {
+    const app = createApp({ feedKey: '', projectFilter: APP.uri, query: '', tab: 'updates' });
+    app.handleMessage({ state: state(), type: 'state' });
+
+    buttonNamed('Update all').click();
+    assert.deepEqual(lastPosted('updatePackages'), {
+      ids: ['Serilog'],
+      projectUris: [APP.uri],
+      type: 'updatePackages',
+    });
+
+    root.querySelector<HTMLButtonElement>('.package-row .row-action')?.click();
+    assert.deepEqual(lastPosted('updatePackages'), {
+      ids: ['Serilog'],
+      projectUris: [APP.uri],
+      type: 'updatePackages',
+    });
   });
 
   it('lists only the vulnerable versions and projects, with the update that moves them', () => {

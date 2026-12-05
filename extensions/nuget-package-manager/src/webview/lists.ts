@@ -58,7 +58,7 @@ interface NugetRow {
 function renderNugetRow(
   row: NugetRow,
   open: () => void,
-  actions: ListActions,
+  actions: Pick<ListActions, 'iconFor'>,
   action?: HTMLElement,
 ): HTMLElement {
   const { deprecation, iconKey, publisher, uncheckedFeed, ...shared } = row;
@@ -127,7 +127,7 @@ export function renderPackageList(
 export function renderSearchResults(
   results: readonly SearchResultItem[],
   installed: ReadonlyMap<string, InstalledPackage>,
-  actions: ListActions,
+  actions: Pick<ListActions, 'iconFor' | 'openPackage'>,
 ): HTMLElement {
   return renderRowList(
     'Search results',
