@@ -75,6 +75,6 @@
     "rollup": "^4.69.2",
     "tslib": "^2.9.1",
     "tsx": "^4.21.0",
-    "typescript": "^6.0.0"
+    "typescript": "^7.0.2"
   }
 }
