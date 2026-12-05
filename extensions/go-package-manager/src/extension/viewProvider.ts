@@ -7,6 +7,8 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
+import { HoldStore } from '../../../../src/family/extension/holds';
+import { knownProjects } from '../../../../src/family/extension/knownProjects';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -97,6 +99,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private checksController: AbortController | undefined;
   private detailsController: AbortController | undefined;
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: HoldStore;
   private goProbe = 0;
   private goStatus: GoStatus | undefined;
   private latestRefresh: Promise<void> | undefined;
@@ -135,6 +138,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: vscodeUserInteraction,
       ...dependencies,
     };
+    this.holds = new HoldStore(this.dependencies.state, (name) => name);
     this.osv = this.dependencies.createOsv();
   }
 
@@ -293,10 +297,47 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
     }
+  }
+
+  /**
+   * Holds or releases a module in projects the host knows. Only the workspace's own storage changes,
+   * so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    const projects = knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
+
+    if (!projects) {
+      return;
+    }
+
+    const refused = await this.holds.set(
+      projects.map((project) => project.uri),
+      id,
+      held,
+    );
+
+    if (refused) {
+      this.dependencies.ui.showError(refused);
+    }
+
+    await this.postState();
+  }
+
+  /** Modules of a go.work share one build list, so a hold on one covers the workspace. */
+  private readonly shareGroup = (projectUri: string): string =>
+    this.projects.find((project) => project.uri === projectUri)?.workspace?.uri ?? projectUri;
+
+  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
+  private changeablePackages(): InstalledPackage[] {
+    return this.holds.without(this.installedPackages(), this.shareGroup);
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -384,7 +425,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       includePrerelease: this.includePrerelease,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.installedPackages(),
+      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
       projects: this.projects,
       sources: this.access ? buildSources(this.access.facts, this.projects) : [],
       status: this.status,
@@ -461,7 +502,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           : `Consolidating ${formatCount(ids.length, 'module')}`,
         planConsolidate({
           ids,
-          packages: this.installedPackages(),
+          packages: this.changeablePackages(),
           projectUris,
           projects: this.projects,
         }),
@@ -538,7 +579,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         planUpdate({
           ids,
           leavePinned: all,
-          packages: this.installedPackages(),
+          packages: this.changeablePackages(),
           projectUris,
           projects: this.projects,
         }),
