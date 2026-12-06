@@ -12,6 +12,7 @@ import {
   type ShareGroup,
   applyHold,
   workspaceShareGroup,
+  watchHeldVersions,
 } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
@@ -390,6 +391,23 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return this.holds.without(this.installedPackages(), this.shareGroup);
   }
 
+  /** Held versions before a run, to say afterwards if the tool moved one (see `holds.ts`). */
+  private watchHolds(): (after: readonly InstalledPackage[]) => string | undefined {
+    return watchHeldVersions(
+      this.holds.mark(this.installedPackages(), this.shareGroup),
+      (install) => install.locked,
+    );
+  }
+
+  private warnIfMoved(heldMoved: (after: readonly InstalledPackage[]) => string | undefined): void {
+    const moved = heldMoved(this.installedPackages());
+
+    if (moved) {
+      this.output.appendLine(moved);
+      this.dependencies.ui.showWarning(moved);
+    }
+  }
+
   private installedPackages(
     projects = this.projects,
     discovery = this.discovery,
@@ -640,6 +658,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const runs = plan.steps.length > 0;
+    const heldMoved = this.watchHolds();
     const dart = this.dartStatuses.get('dart');
     const flutter = this.dartStatuses.get('flutter');
     let outcome: Awaited<ReturnType<typeof runPlan>> = { notRun: 0, results: [] };
@@ -701,6 +720,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     if (runs) {
       await this.refresh();
+      this.warnIfMoved(heldMoved);
     }
   }
 

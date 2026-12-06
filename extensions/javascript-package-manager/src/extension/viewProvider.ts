@@ -24,6 +24,7 @@ import {
   type ShareGroup,
   applyHold,
   projectShareGroup,
+  watchHeldVersions,
 } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { formatCount } from '../../../../src/family/text';
@@ -525,6 +526,23 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return this.holds.without(this.installedPackages(), this.shareGroup);
   }
 
+  /** Held versions before a run, to say afterwards if the tool moved one (see `holds.ts`). */
+  private watchHolds(): (after: readonly InstalledPackage[]) => string | undefined {
+    return watchHeldVersions(
+      this.holds.mark(this.installedPackages(), this.shareGroup),
+      (install) => install.baseline,
+    );
+  }
+
+  private warnIfMoved(heldMoved: (after: readonly InstalledPackage[]) => string | undefined): void {
+    const moved = heldMoved(this.installedPackages());
+
+    if (moved) {
+      this.output.appendLine(moved);
+      this.dependencies.ui.showWarning(moved);
+    }
+  }
+
   private installedPackages(): InstalledPackage[] {
     return buildInstalledPackages(this.projects, this.lookups, this.includePrerelease);
   }
@@ -898,6 +916,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
+    const heldMoved = this.watchHolds();
     this.operationTitles.push(title);
     await this.postState();
     let run: SteppedRun<ChangeOutcome>;
@@ -924,6 +943,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     showReport(this.dependencies.ui, reportChanges(title, run.results, run.notRun));
 
     await this.refresh();
+    this.warnIfMoved(heldMoved);
   }
 
   private async openKnownFile(uri: string): Promise<void> {

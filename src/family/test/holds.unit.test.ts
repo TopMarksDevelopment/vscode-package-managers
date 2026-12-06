@@ -6,6 +6,7 @@ import {
   HoldStore,
   MAX_HOLDS,
   applyHold,
+  watchHeldVersions,
   workspaceShareGroup,
 } from '../extension/holds';
 import { STALE_PROJECT } from '../extension/knownProjects';
@@ -314,5 +315,29 @@ describe('applyHold', () => {
     assert.deepEqual(await apply(store, { held: true, id: 'Serilog', projectUris: [WEB] }), []);
     assert.equal(store.isHeld(WEB, 'Serilog'), true);
     assert.equal(store.isHeld(API, 'gone0'), false);
+  });
+});
+
+describe('watchHeldVersions', () => {
+  const at = (version: string, held?: 'here' | 'shared') => ({
+    id: 'serde',
+    installs: [{ projectName: 'web', projectUri: WEB, version, ...(held ? { held } : {}) }],
+  });
+
+  it('names a held install the run moved, with both versions', () => {
+    const moved = watchHeldVersions([at('1.0.0', 'shared')], (install) => install.version);
+
+    assert.match(moved([at('1.1.0')]) ?? '', /serde in web, 1\.0\.0 to 1\.1\.0/u);
+  });
+
+  it('says nothing when no held install moved, or the one that moved was not held', () => {
+    assert.equal(
+      watchHeldVersions([at('1.0.0', 'here')], (install) => install.version)([at('1.0.0')]),
+      undefined,
+    );
+    assert.equal(
+      watchHeldVersions([at('1.0.0')], (install) => install.version)([at('2.0.0')]),
+      undefined,
+    );
   });
 });

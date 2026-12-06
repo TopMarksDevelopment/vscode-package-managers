@@ -264,6 +264,52 @@ export class HoldStore {
 }
 
 /**
+ * Watches held versions across a tool run. A hold keeps a package out of the changes chosen here,
+ * but a tool that resolves a lock or a build list (Go's minimal version selection, `cargo`, `npm`,
+ * `uv`, `pub`, `composer`) can still move one while it makes another change. Given the packages
+ * marked before the run, the returned check says, after it, which held installs it moved, so the
+ * user is told; nothing is undone.
+ */
+export function watchHeldVersions<
+  Package extends {
+    readonly id: string;
+    readonly installs: readonly (HoldableInstall & { readonly projectName: string })[];
+  },
+>(
+  marked: readonly Package[],
+  versionOf: (install: InstallOf<Package>) => string | undefined,
+): (after: readonly Package[]) => string | undefined {
+  const before = new Map<string, string>();
+
+  for (const entry of marked) {
+    for (const install of entry.installs) {
+      const version = versionOf(install);
+
+      if (install.held && version !== undefined) {
+        before.set(holdKey(install.projectUri, entry.id), version);
+      }
+    }
+  }
+
+  return (after) => {
+    const moved = after.flatMap((entry) =>
+      entry.installs.flatMap((install) => {
+        const was = before.get(holdKey(install.projectUri, entry.id));
+        const now = versionOf(install);
+
+        return was !== undefined && now !== undefined && now !== was
+          ? [`${entry.id} in ${install.projectName}, ${was} to ${now}`]
+          : [];
+      }),
+    );
+
+    return moved.length === 0
+      ? undefined
+      : `Held, but moved by the package manager as it resolved this change: ${moved.join('; ')}. A hold keeps a package out of the changes chosen here, not out of what the tool resolves. Install the version you want from its details to set it back.`;
+  };
+}
+
+/**
  * The host's handling of the webview's `setHold`: only for projects of the latest discovery, and a
  * new hold only where the host lists the package in each of them. When the store is full, holds on
  * projects or packages no longer listed make room first.

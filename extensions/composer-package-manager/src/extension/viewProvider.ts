@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { HoldStore, applyHold } from '../../../../src/family/extension/holds';
+import { HoldStore, applyHold, watchHeldVersions } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { createCoalescedPoster } from '../../../../src/family/extension/coalescedPoster';
 import {
@@ -356,6 +356,23 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
   private changeablePackages(): InstalledPackage[] {
     return this.holds.without(this.installedPackages(), this.shareGroup);
+  }
+
+  /** Held versions before a run, to say afterwards if the tool moved one (see `holds.ts`). */
+  private watchHolds(): (after: readonly InstalledPackage[]) => string | undefined {
+    return watchHeldVersions(
+      this.holds.mark(this.installedPackages(), this.shareGroup),
+      (install) => install.locked ?? install.baseline,
+    );
+  }
+
+  private warnIfMoved(heldMoved: (after: readonly InstalledPackage[]) => string | undefined): void {
+    const moved = heldMoved(this.installedPackages());
+
+    if (moved) {
+      this.output.appendLine(moved);
+      this.dependencies.ui.showWarning(moved);
+    }
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -776,6 +793,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const runs = plan.steps.length > 0;
+    const heldMoved = this.watchHolds();
     let outcomes: StepOutcome[] = [];
     let notRun = 0;
 
@@ -828,6 +846,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     if (runs) {
       await this.refresh();
+      this.warnIfMoved(heldMoved);
     }
   }
 

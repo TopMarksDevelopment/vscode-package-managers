@@ -13,6 +13,7 @@ import {
   type ShareGroup,
   applyHold,
   workspaceShareGroup,
+  watchHeldVersions,
 } from '../../../../src/family/extension/holds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
@@ -625,6 +626,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const runs = plan.steps.length > 0;
+    const heldMoved = this.watchHolds();
     const executables: Partial<Record<Tool, string>> = {};
 
     for (const [tool, status] of this.toolStatuses) {
@@ -676,6 +678,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     if (runs) {
       await this.refresh();
+      this.warnIfMoved(heldMoved);
     }
   }
 
@@ -702,6 +705,23 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
   private changeablePackages(): InstalledPackage[] {
     return this.holds.without(this.installedPackages(), this.shareGroup);
+  }
+
+  /** Held versions before a run, to say afterwards if the tool moved one (see `holds.ts`). */
+  private watchHolds(): (after: readonly InstalledPackage[]) => string | undefined {
+    return watchHeldVersions(
+      this.holds.mark(this.installedPackages(), this.shareGroup),
+      (install) => install.baseline,
+    );
+  }
+
+  private warnIfMoved(heldMoved: (after: readonly InstalledPackage[]) => string | undefined): void {
+    const moved = heldMoved(this.installedPackages());
+
+    if (moved) {
+      this.output.appendLine(moved);
+      this.dependencies.ui.showWarning(moved);
+    }
   }
 
   private installedPackages(): InstalledPackage[] {

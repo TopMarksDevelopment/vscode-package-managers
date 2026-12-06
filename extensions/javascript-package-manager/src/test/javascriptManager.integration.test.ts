@@ -144,7 +144,11 @@ suite('Top Marks JavaScript Package Manager extension', function () {
       await fs.rm(root, { force: true, recursive: true });
     });
 
-    function harness(manifests: readonly string[] = []): {
+    function harness(
+      manifests: readonly string[] = [],
+      /** What the tool does besides being recorded: a resolution that moves another project. */
+      onRun: (cwd: string) => Promise<void> = () => Promise.resolve(),
+    ): {
       errors: string[];
       provider: PackageManagerViewProvider;
       runs: { readonly cwd: string; readonly invocation: Invocation }[];
@@ -186,9 +190,10 @@ suite('Top Marks JavaScript Package Manager extension', function () {
             findManifests: () => Promise.resolve([web, api, ...manifests]),
           },
           http,
-          run: (invocation, cwd) => {
+          run: async (invocation, cwd) => {
             runs.push({ cwd, invocation });
-            return Promise.resolve({ code: 0, output: '' });
+            await onRun(cwd);
+            return { code: 0, output: '' };
           },
           ui,
           userNpmrc: () => undefined,
@@ -323,6 +328,29 @@ suite('Top Marks JavaScript Package Manager extension', function () {
       } finally {
         dispose();
         await fs.rm(mono, { force: true, recursive: true });
+      }
+    });
+
+    test('warns, naming it, when the tool moves a held package while making another change', async () => {
+      const apiManifest = path.join(root, 'api', 'package.json');
+      const original = await fs.readFile(apiManifest, 'utf8');
+      const { dispose, errors, provider } = harness([], async (cwd) => {
+        // As a workspace resolution might: the update in web also moves api's held left-pad.
+        if (path.basename(cwd) === 'web') {
+          await fs.writeFile(apiManifest, original.replace('1.0.0', '1.3.0'));
+        }
+      });
+
+      try {
+        await provider.refresh();
+        await provider.receive({ held: true, id: 'left-pad', projectUris: [api], type: 'setHold' });
+        await provider.receive({ ids: ['left-pad'], projectUris: [web], type: 'updatePackages' });
+
+        assert.equal(errors.length, 1, errors.join('\n'));
+        assert.match(errors[0] ?? '', /Held, but moved .*left-pad in api, 1\.0\.0 to 1\.3\.0/u);
+      } finally {
+        dispose();
+        await fs.writeFile(apiManifest, original);
       }
     });
 
