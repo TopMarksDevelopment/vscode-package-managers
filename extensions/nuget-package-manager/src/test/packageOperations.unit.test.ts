@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import type { OperationPlan, PackageOperation } from '../extension/packages/packageOperations';
 import { planPackageOperations, verifyPackageEdit } from '../extension/packages/packageOperations';
+import { needsConfirmation } from '../extension/packages/updateOperations';
 import { MsbuildFileLoader } from '../extension/projects/projectContext';
 import type { ProjectSummary } from '../shared/model';
 import { MemoryFileSystem } from './support/memoryFileSystem';
@@ -159,6 +160,46 @@ describe('planPackageOperations', () => {
       fileSystem.text(SRC_PROPS).replace('Version="2.14.1"', 'Version="3.0.0"'),
     );
     assert.deepEqual(result.indirectlyAffectedProjects, ['src/Other/Other.csproj']);
+    assert.deepEqual(result.changedProjects, ['/repo/src/Other/Other.csproj']);
+  });
+
+  it('counts every project a shared file changes, though only that file is written', async () => {
+    const otherUri = '/repo/src/Other/Other.csproj';
+    fileSystem.files.set(otherUri, fileSystem.text(APP));
+    const readsHumanizerCentrally = (uri: string, relativePath: string): ProjectSummary => ({
+      name: relativePath,
+      packages: [
+        {
+          id: 'Humanizer',
+          version: '2.14.1',
+          versionFile: { displayPath: 'src/Directory.Packages.props', uri: SRC_PROPS },
+          versionOrigin: 'central',
+        },
+      ],
+      relativePath,
+      uri,
+    });
+    const operations = [install('Humanizer', '3.0.0', APP, otherUri)];
+    const result = await plan(fileSystem, operations, [
+      readsHumanizerCentrally(APP, 'src/App/App.csproj'),
+      readsHumanizerCentrally(otherUri, 'src/Other/Other.csproj'),
+    ]);
+
+    assert.deepEqual(
+      result.changes.map((change) => change.location),
+      [SRC_PROPS],
+    );
+    assert.deepEqual(result.changedProjects, [APP, otherUri]);
+    assert.deepEqual(result.indirectlyAffectedProjects, [], 'both projects were chosen');
+    assert.equal(needsConfirmation(operations, result), true);
+  });
+
+  it('counts one project whose own file is the only one written', async () => {
+    const operations = [install('newtonsoft.json', '13.0.3', LEGACY)];
+    const result = await plan(fileSystem, operations);
+
+    assert.deepEqual(result.changedProjects, [LEGACY]);
+    assert.equal(needsConfirmation(operations, result), false);
   });
 
   it('updates a Version on an Update item inherited from a parent Directory.Packages.props', async () => {

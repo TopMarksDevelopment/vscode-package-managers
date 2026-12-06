@@ -13,6 +13,7 @@ const change = (name: string): PlannedFileChange => ({
 const changes = ['A', 'B', 'C'].map(change);
 const plan: OperationPlan = {
   changes,
+  changedProjects: [],
   descriptions: [],
   indirectlyAffectedProjects: [],
   skipped: [],

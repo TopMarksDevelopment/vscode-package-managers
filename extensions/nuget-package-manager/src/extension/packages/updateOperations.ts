@@ -1,5 +1,5 @@
 import type { InstalledPackage } from '../../shared/model';
-import type { PackageOperation } from './packageOperations';
+import type { OperationPlan, PackageOperation } from './packageOperations';
 
 /**
  * The installs that updating the named packages changes, in the chosen projects only, one operation
@@ -43,13 +43,17 @@ export function planUpdateOperations(request: {
 }
 
 /**
- * Whether an update asks before writing. Today: only when it is more than one operation (several
- * packages, or one package moving to different versions); a single operation is written at once,
- * even across several projects. A change through a shared version file always asks, whatever this
- * says, since it reaches projects outside the choice.
+ * Whether a change asks before writing, on top of the rules the caller always applies (an uninstall,
+ * a skipped project or a project changed outside the choice always asks). It asks for more than one
+ * operation (several packages, or one package moving to different versions), and for a single
+ * operation that changes more than one project, counting the projects that read a version from a
+ * shared file such as Directory.Packages.props, not only the files written.
  */
-export function updateNeedsConfirmation(operations: readonly PackageOperation[]): boolean {
-  return operations.length > 1;
+export function needsConfirmation(
+  operations: readonly PackageOperation[],
+  plan: Pick<OperationPlan, 'changedProjects'>,
+): boolean {
+  return operations.length > 1 || plan.changedProjects.length > 1;
 }
 
 /**
