@@ -329,9 +329,12 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return workspaceShareGroup(this.projects);
   }
 
-  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
+  /**
+   * The packages a change plans from, with held installs marked (see `holds.ts`): the plan leaves
+   * each one and says it is held.
+   */
   private changeablePackages(): InstalledPackage[] {
-    return this.holds.without(this.installedPackages(), this.shareGroup);
+    return this.holds.mark(this.installedPackages(), this.shareGroup);
   }
 
   private installedPackages(): InstalledPackage[] {
