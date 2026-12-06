@@ -42,7 +42,7 @@ import {
   planInstall,
   planUninstall,
   planUpdate,
-  versionPlaceKey,
+  versionPlaceKeys,
 } from './changePlan';
 import type { RunOutcome } from './changeRun';
 import { reportRun, runPlan } from './changeRun';
@@ -506,7 +506,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         ),
         (id, install) =>
           this.versionPlaces
-            ? versionPlaceKey(this.versionPlaces, id, install)
+            ? versionPlaceKeys(this.versionPlaces, id, install)
             : `${install.projectUri}\u0000${id}`,
       ),
       projects: this.projects,

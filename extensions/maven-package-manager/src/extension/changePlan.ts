@@ -196,8 +196,10 @@ function planMoves(
 }
 
 /**
- * Each place a version is set that also sets a held declaration, found over every declaration of
- * the input (not only those asked to move), with the first held one it sets.
+ * Each edit that would change a held declaration, found over every declaration of the input (not
+ * only those asked to move), with the first held one it changes. A declaration is changed by every
+ * edit in `touchedKeys`: its own place, and also a property in a compound version or the property a
+ * BOM is imported at, which no change of its own makes but another declaration's can.
  */
 function heldTargets(
   input: PlanInput,
@@ -211,10 +213,14 @@ function heldTargets(
 
   for (const entry of input.packages) {
     for (const install of entry.installs) {
-      const target = input.changes.versions.get(installKey(entry.id, install));
+      if (!isHeld(install.projectUri, entry.id)) {
+        continue;
+      }
 
-      if (target && !held.has(target.key) && isHeld(install.projectUri, entry.id)) {
-        held.set(target.key, { id: entry.id, projectName: install.projectName });
+      for (const key of placesOf(input.changes, entry.id, install)) {
+        if (!held.has(key)) {
+          held.set(key, { id: entry.id, projectName: install.projectName });
+        }
       }
     }
   }
@@ -222,13 +228,26 @@ function heldTargets(
   return held;
 }
 
+/** Every edit that would change the declaration's version, its own place among them. */
+function placesOf(changes: ChangeIndex, id: string, install: PackageInstall): string[] {
+  const key = installKey(id, install);
+  const target = changes.versions.get(key);
+  return [...new Set([...(target ? [target.key] : []), ...(changes.touches.get(key) ?? [])])];
+}
+
 /**
- * What a change to the declaration writes, for marking holds: the place its version is set, which
- * other declarations may share, or the declaration alone when that place is not known.
+ * What a change could write for the declaration, for marking holds: every edit that would change
+ * its version (`placesOf`), which other declarations may share, or the declaration alone.
  */
-export function versionPlaceKey(changes: ChangeIndex, id: string, install: PackageInstall): string {
-  const target = changes.versions.get(installKey(id, install));
-  return target ? `place\u0000${target.key}` : `own\u0000${install.projectUri}\u0000${id}`;
+export function versionPlaceKeys(
+  changes: ChangeIndex,
+  id: string,
+  install: PackageInstall,
+): string[] {
+  const places = placesOf(changes, id, install);
+  return places.length > 0
+    ? places.map((place) => `place\u0000${place}`)
+    : [`own\u0000${install.projectUri}\u0000${id}`];
 }
 
 function ignoringHolds(input: PlanInput): PlanInput {

@@ -51,8 +51,15 @@ export interface UsedProperty {
 }
 
 export interface VersionSetting {
-  /** The BOM an imported entry came from, and the import that brought it in. */
-  readonly bom?: { readonly coordinates: string; readonly importedAt: Place };
+  /**
+   * The BOM an imported entry came from, the import that brought it in, and the properties the
+   * import's own `<version>` names: changing one of those moves everything the BOM manages.
+   */
+  readonly bom?: {
+    readonly coordinates: string;
+    readonly importedAt: Place;
+    readonly properties?: readonly UsedProperty[];
+  };
   /** The `<version>` element the version was taken from. */
   readonly entry: Place;
   /** Why the version could not be worked out, phrased; absent when `value` is set. */
@@ -388,7 +395,11 @@ export class ModelBuilder {
         entry.version && !entry.version.bom
           ? {
               ...entry,
-              version: { ...entry.version, bom: { coordinates, importedAt: place }, via: 'bom' },
+              version: {
+                ...entry.version,
+                bom: { coordinates, importedAt: place, properties: version.used.map(usedProperty) },
+                via: 'bom',
+              },
             }
           : entry,
       );

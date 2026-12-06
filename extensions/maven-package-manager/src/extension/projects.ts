@@ -218,7 +218,7 @@ function placeAll(
   }[],
   context: PlacementContext,
 ): {
-  readonly changes: Pick<ChangeIndex, 'removals' | 'versions'>;
+  readonly changes: Pick<ChangeIndex, 'removals' | 'touches' | 'versions'>;
   readonly installs: (PackageInstall & { readonly artifactId: string; readonly groupId: string })[];
 } {
   const hidden = new Map<string, string | undefined>();
@@ -232,9 +232,13 @@ function placeAll(
     return hidden.get(key);
   };
   const touchedBy = new Map<string, Map<string, string>>();
+  const touches = new Map<string, readonly string[]>();
 
   for (const { install, row } of records) {
-    for (const key of touchedKeys(row, context)) {
+    const keys = touchedKeys(row, context);
+    touches.set(installKey(`${install.groupId}:${install.artifactId}`, install), keys);
+
+    for (const key of keys) {
       const projects = touchedBy.get(key) ?? new Map<string, string>();
       projects.set(install.projectUri, install.projectName);
       touchedBy.set(key, projects);
@@ -275,7 +279,7 @@ function placeAll(
     };
   });
 
-  return { changes: { removals, versions }, installs };
+  return { changes: { removals, touches, versions }, installs };
 }
 
 async function readWorkspacePom(

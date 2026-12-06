@@ -3,7 +3,7 @@ import type { XmlElement } from '../../../../src/family/extension/xmlScan';
 import { isRange } from '../shared/coordinates';
 import type { PackageInstall } from '../shared/model';
 import type { DependencyLocator, DependencySection } from './pomEdit';
-import type { EffectiveDependency, ManagedEntry, Place } from './pomModel';
+import type { EffectiveDependency, ManagedEntry, Place, UsedProperty } from './pomModel';
 import type { PomDependency, PomDocument } from './pomXml';
 
 /**
@@ -52,6 +52,12 @@ export interface ChangeIndex {
   readonly removals: ReadonlyMap<string, RemovalTarget>;
   /** The text each workspace POM was read with, so a change can tell a file changed since. */
   readonly texts: ReadonlyMap<string, string>;
+  /**
+   * Every edit that would change each declaration's version (`touchedKeys`), by `installKey`, which
+   * can be more than the one its own change makes (a compound version, a BOM imported at a
+   * property's version), so a hold is seen through each of them.
+   */
+  readonly touches: ReadonlyMap<string, readonly string[]>;
   readonly versions: ReadonlyMap<string, VersionTarget>;
 }
 
@@ -59,6 +65,7 @@ export const EMPTY_CHANGES: ChangeIndex = {
   projects: new Map(),
   removals: new Map(),
   texts: new Map(),
+  touches: new Map(),
   versions: new Map(),
 };
 
@@ -311,7 +318,10 @@ export function placeVersion(
   };
 }
 
-/** Every edit whose change would change this declaration's version: the ones it is set by. */
+/**
+ * Every edit whose change would change this declaration's version: the properties and the entry it
+ * is set by, or, for a BOM's entry, the properties the BOM is imported at.
+ */
 export function touchedKeys(row: EffectiveDependency, context: PlacementContext): string[] {
   const setting = row.version;
 
@@ -319,12 +329,21 @@ export function touchedKeys(row: EffectiveDependency, context: PlacementContext)
     return [];
   }
 
-  if (setting.properties.length > 0) {
-    return setting.properties.flatMap((property) =>
+  const inWorkspace = (properties: readonly UsedProperty[]): string[] =>
+    properties.flatMap((property) =>
       property.place?.source.kind === 'workspace'
         ? [propertyKey(property.place.source.location, property.name)]
         : [],
     );
+
+  // A BOM's entry is set by the BOM, outside the workspace; what the workspace can change is the
+  // version it is imported at, which moves every entry the BOM manages.
+  if (setting.via === 'bom' && setting.bom) {
+    return inWorkspace(setting.bom.properties ?? []);
+  }
+
+  if (setting.properties.length > 0) {
+    return inWorkspace(setting.properties);
   }
 
   const entry = setting.entry;
