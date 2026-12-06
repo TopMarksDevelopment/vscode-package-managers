@@ -3,7 +3,7 @@ import type { XmlElement } from '../../../../src/family/extension/xmlScan';
 import { isRange } from '../shared/coordinates';
 import type { PackageInstall } from '../shared/model';
 import type { DependencyLocator, DependencySection } from './pomEdit';
-import type { EffectiveDependency, ManagedEntry, Place } from './pomModel';
+import type { EffectiveDependency, ManagedEntry, Place, UsedProperty } from './pomModel';
 import type { PomDependency, PomDocument } from './pomXml';
 
 /**
@@ -52,13 +52,27 @@ export interface ChangeIndex {
   readonly removals: ReadonlyMap<string, RemovalTarget>;
   /** The text each workspace POM was read with, so a change can tell a file changed since. */
   readonly texts: ReadonlyMap<string, string>;
+  /**
+   * Each project's workspace POMs that its model, with any of its profiles, was read from: itself,
+   * its parents, each workspace BOM it imports and theirs in turn, by location. A hold whose version
+   * cannot be worked out keeps every one of them as it is (see `holdCheck.ts`).
+   */
+  readonly consulted: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Each project's parents and BOMs, with any of its profiles, that could not be read, with why
+   * (see `EffectiveModel`). A held declaration in a project with any is treated as of unknown
+   * version (see `holdCheck.ts`).
+   */
+  readonly unreadable: ReadonlyMap<string, readonly string[]>;
   readonly versions: ReadonlyMap<string, VersionTarget>;
 }
 
 export const EMPTY_CHANGES: ChangeIndex = {
   projects: new Map(),
+  consulted: new Map(),
   removals: new Map(),
   texts: new Map(),
+  unreadable: new Map(),
   versions: new Map(),
 };
 
@@ -311,7 +325,14 @@ export function placeVersion(
   };
 }
 
-/** Every edit whose change would change this declaration's version: the ones it is set by. */
+/**
+ * The places that set this declaration's version as written: the properties and the entry it is
+ * set by, or, for a BOM's entry, the properties the BOM is imported at. For wording only (which
+ * projects a change is confirmed as changing, see `affects`), never for holds: it can name too few,
+ * missing a declaration reached through a BOM that is a workspace module, a BOM another BOM
+ * imports, or a property set from another. Holds are checked by reading the workspace again with
+ * the edit made (`holdCheck.ts`).
+ */
 export function touchedKeys(row: EffectiveDependency, context: PlacementContext): string[] {
   const setting = row.version;
 
@@ -319,12 +340,21 @@ export function touchedKeys(row: EffectiveDependency, context: PlacementContext)
     return [];
   }
 
-  if (setting.properties.length > 0) {
-    return setting.properties.flatMap((property) =>
+  const inWorkspace = (properties: readonly UsedProperty[]): string[] =>
+    properties.flatMap((property) =>
       property.place?.source.kind === 'workspace'
         ? [propertyKey(property.place.source.location, property.name)]
         : [],
     );
+
+  // A BOM's entry is set by the BOM, outside the workspace; what the workspace can change is the
+  // version it is imported at, which moves every entry the BOM manages.
+  if (setting.via === 'bom' && setting.bom) {
+    return inWorkspace(setting.bom.properties ?? []);
+  }
+
+  if (setting.properties.length > 0) {
+    return inWorkspace(setting.properties);
   }
 
   const entry = setting.entry;

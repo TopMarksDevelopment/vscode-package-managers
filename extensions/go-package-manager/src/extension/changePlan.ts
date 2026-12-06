@@ -59,6 +59,13 @@ function stepOf(
   };
 }
 
+/** Why a held requirement is left: the user's hold, here or on a member of its workspace. */
+function heldText(held: 'here' | 'shared'): string {
+  return held === 'here'
+    ? 'It is held, so it is left as it is.'
+    : 'It is held in another module of its go.work, whose build list it shares, so it is left as it is.';
+}
+
 function leave(project: ProjectSummary, name: string, reason: string): SkippedChange {
   return { name, project: project.name, reason };
 }
@@ -191,7 +198,9 @@ export function planUpdate(input: {
 
       const blocked = install.changeBlockedReason ?? install.updateBlockedReason;
 
-      if (blocked !== undefined) {
+      if (install.held) {
+        skipped.push(leave(project, id, heldText(install.held)));
+      } else if (blocked !== undefined) {
         skipped.push(leave(project, id, blocked));
       } else if (input.leavePinned && install.pseudo) {
         skipped.push(
@@ -301,7 +310,9 @@ export function planConsolidate(input: {
         continue;
       }
 
-      if (mark.kind === 'hold') {
+      if (install.held) {
+        skipped.push(leave(project, id, heldText(install.held)));
+      } else if (mark.kind === 'hold') {
         skipped.push(leave(project, id, mark.reason));
       } else if (install.changeBlockedReason !== undefined) {
         skipped.push(leave(project, id, install.changeBlockedReason));

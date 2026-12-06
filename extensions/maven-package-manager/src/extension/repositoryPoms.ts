@@ -101,6 +101,11 @@ export class RepositoryFiles {
     this.health.clear();
   }
 
+  /** The answer kept (or being asked for) for one path, without asking: undefined when none is. */
+  public kept(repository: RemoteRepository, path: string): Promise<RepositoryAnswer> | undefined {
+    return this.answers.get(`${repository.fingerprint} ${path}`);
+  }
+
   /** One repository's answer for one path, asked once until Refresh unless it failed. */
   public ask(
     repository: RemoteRepository,
@@ -161,6 +166,42 @@ export class RepositoryPoms {
       // passes the coordinates on. A refusal, a 410, a 500, a redirect or no answer at all does not
       // say the POM is elsewhere, so the lookup ends, as the version-list lookup does; a 404 from
       // one asked without the credential it would have had is such a failure too.
+      if (answer.kind === 'failed') {
+        return { kind: 'failed', reason: answer.reason };
+      }
+    }
+
+    return { kind: 'notFound' };
+  }
+
+  /**
+   * The POM from the answers kept until Refresh alone, in the same order, asking nothing: undefined
+   * when a repository the lookup would reach has no answer kept.
+   */
+  public async kept(
+    groupId: string,
+    artifactId: string,
+    version: string,
+  ): Promise<PomAnswer | undefined> {
+    const path = artifactPath(groupId, artifactId, version);
+
+    if (path === undefined) {
+      return { kind: 'failed', reason: 'Its coordinates are not ones that can be asked for.' };
+    }
+
+    for (const repository of this.files.route) {
+      const pending = this.files.kept(repository, path);
+
+      if (!pending) {
+        return undefined;
+      }
+
+      const answer = await pending;
+
+      if (answer.kind === 'found') {
+        return { kind: 'found', repository, text: answer.text };
+      }
+
       if (answer.kind === 'failed') {
         return { kind: 'failed', reason: answer.reason };
       }

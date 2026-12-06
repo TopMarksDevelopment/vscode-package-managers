@@ -177,6 +177,8 @@ export interface RegistrySource {
 }
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   readonly baseline?: string;
   /** The registry the declaration names, by name; absent for crates.io. */
   readonly registry?: string;

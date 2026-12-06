@@ -112,6 +112,8 @@ export interface RepositorySource {
 }
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   readonly baseline?: string;
   /** Why this install cannot be installed over, updated or removed, which no setting changes. */
   readonly changeBlockedReason?: string;

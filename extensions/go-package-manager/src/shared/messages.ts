@@ -44,6 +44,13 @@ export type WebviewToExtensionMessage =
       readonly type: 'uninstallPackage';
     }
   | {
+      /** Holds or releases a module in the projects shown; never changes a project file. */
+      readonly held: boolean;
+      readonly id: string;
+      readonly projectUris: readonly string[];
+      readonly type: 'setHold';
+    }
+  | {
       /**
        * Update all: a requirement pinned to a commit is left for its own row's Update, since a pin is
        * chosen on purpose and a button that moves everything should not undo it.
@@ -127,6 +134,11 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
     hasOnly(value, ['includePrerelease', 'type']) && typeof value.includePrerelease === 'boolean',
   uninstallPackage: (value) =>
     hasOnly(value, ['id', 'projectUris', 'type']) &&
+    isModule(value.id) &&
+    isList(value.projectUris, isUri),
+  setHold: (value) =>
+    hasOnly(value, ['held', 'id', 'projectUris', 'type']) &&
+    typeof value.held === 'boolean' &&
     isModule(value.id) &&
     isList(value.projectUris, isUri),
   updatePackages: (value) =>

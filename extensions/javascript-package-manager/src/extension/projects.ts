@@ -126,6 +126,7 @@ export async function discoverProjects(
       .map((directory) => files.name(directory))
       .join('/');
     const relativePath = files.displayPath(manifestLocation);
+    const lockDirectory = directories[lockfilesByDirectory.findIndex((names) => names.length > 0)];
 
     projects.push({
       manager: choice.manager,
@@ -137,6 +138,7 @@ export async function discoverProjects(
         ),
       ),
       relativePath,
+      ...(lockDirectory === undefined ? {} : { lockDirectory }),
       uri: manifestLocation,
       ...(parsed.vscodeEngine === undefined ? {} : { vscodeEngine: parsed.vscodeEngine }),
       ...(choice.blockedReason ? { writeBlockedReason: choice.blockedReason } : {}),

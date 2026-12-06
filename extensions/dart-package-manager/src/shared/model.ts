@@ -147,6 +147,8 @@ export interface DartSource {
 }
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   /** Why this declaration cannot be changed from here, phrased; the project's reason comes first. */
   readonly changeBlockedReason?: string;
   readonly consolidation?: InstallConsolidation;

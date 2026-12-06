@@ -33,6 +33,9 @@ made, which program runs, and how registries and credentials are handled. Start 
   both high-contrast themes, by [an audit](../standards/testing.md#contrast-and-layout-audit) that
   renders the real views in the real themes. The views have no colours of their own, so they follow
   any theme you install, Marketplace themes included.
+- **Choose updates, or hold a package.** Tick rows on **Updates** and use **Update selected**, or
+  **Hold** a package in its details to keep it out of every bulk update and its own **Update**; see
+  [Choosing updates and holding packages](../architecture/package-manager-family.md#choosing-updates-and-holding-packages).
 
 The filter button in the view's title bar, beside Refresh, hides the search box, the project picker
 and **Include prerelease**, or shows them again. Hiding forgets the text in the search box, and

@@ -554,6 +554,57 @@ input[type='checkbox']:disabled {
   grid-column: 2;
 }
 
+/*
+ * A row on Updates can be chosen: its tick box takes a column of its own before the icon, so the
+ * row button and the action keep their places. The tick box is outside the row button, its own Tab
+ * stop, and named for the package.
+ */
+.package-row.selectable {
+  grid-template-columns: 22px 40px minmax(0, 1fr) auto;
+}
+
+.package-row.selectable > .row-main {
+  grid-column: 2 / -1;
+}
+
+.package-row.selectable > .row-action {
+  grid-column: 4;
+}
+
+.package-row > .row-select {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  align-self: center;
+  margin-left: 8px;
+  /*
+   * The row it sits on takes the list's hover colour under the pointer, which the usual edge is
+   * not drawn against: Light+ fell to 2.99:1. A larger share of the text colour keeps 3:1 there.
+   */
+  border-color: var(
+    --vscode-contrastBorder,
+    color-mix(in srgb, var(--vscode-foreground) 85%, var(--vscode-sideBar-background))
+  );
+}
+
+.select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hold-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.hold-state {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .package-title {
   display: flex;
   grid-row: 1;
@@ -704,6 +755,10 @@ input[type='checkbox']:disabled {
   .row-main > .package-icon {
     width: 28px;
     height: 28px;
+  }
+
+  .package-row.selectable {
+    grid-template-columns: 22px 28px minmax(0, 1fr) auto;
   }
 }
 
@@ -1050,7 +1105,9 @@ input[type='checkbox']:disabled {
 /* A count or a heading on the left, the actions that belong to it on the right. */
 .heading-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
 }
 

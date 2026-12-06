@@ -65,6 +65,11 @@ export type WebviewToExtensionMessage =
     }
   | {
       readonly id: string;
+      /**
+       * Where the details were opened from, when that makes the install a row's update or
+       * consolidation, which a hold blocks. Absent for Browse and every other explicit choice.
+       */
+      readonly origin?: 'consolidate' | 'updates';
       readonly projectUris: readonly string[];
       readonly type: 'installPackage';
       readonly version: string;
@@ -73,6 +78,13 @@ export type WebviewToExtensionMessage =
       readonly id: string;
       readonly projectUris: readonly string[];
       readonly type: 'uninstallPackage';
+    }
+  | {
+      /** Holds or releases a package in the projects shown; never changes a project file. */
+      readonly held: boolean;
+      readonly id: string;
+      readonly projectUris: readonly string[];
+      readonly type: 'setHold';
     }
   | {
       readonly ids: readonly string[];
@@ -92,6 +104,7 @@ type Validator = (value: Record<string, unknown>) => boolean;
 const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>> = {
   addSource: () => true,
   installPackage: (value) =>
+    (value.origin === undefined || value.origin === 'consolidate' || value.origin === 'updates') &&
     isPackageId(value.id) &&
     isVersionText(value.version) &&
     isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
@@ -118,6 +131,11 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
     typeof value.enabled === 'boolean' && isText(value.name) && isUri(value.workspaceFolderUri),
   uninstallPackage: (value) =>
     isPackageId(value.id) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
+  setHold: (value) =>
+    hasOnly(value, ['held', 'id', 'projectUris', 'type']) &&
+    typeof value.held === 'boolean' &&
+    isPackageId(value.id) &&
+    isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
   updatePackages: (value) =>
     isList(value.ids, isPackageId) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
 };
@@ -162,4 +180,9 @@ function isRequestId(value: unknown): value is number {
 
 function isList(value: unknown, isItem: (item: unknown) => boolean, max = MAX_LIST): boolean {
   return Array.isArray(value) && value.length > 0 && value.length <= max && value.every(isItem);
+}
+
+/** Whether the message carries no field but these, so nothing unchecked reaches the host. */
+function hasOnly(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).every((key) => keys.includes(key));
 }

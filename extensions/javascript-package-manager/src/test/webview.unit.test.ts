@@ -256,6 +256,110 @@ describe('JavaScript PackageManagerApp', () => {
     });
   });
 
+  describe('choosing updates and holding packages', () => {
+    const HELD_AXIOS: InstalledPackage = {
+      ...AXIOS,
+      installs: AXIOS.installs.map((install) => ({ ...install, held: 'here' as const })),
+    };
+    const LODASH = installedPackage({
+      id: 'lodash',
+      installs: [{ ...installFor(WEB), updateVersion: '4.17.21' }],
+      updateVersion: '4.17.21',
+    });
+
+    it('sends only the chosen packages with Update selected', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [AXIOS, LODASH] }), type: 'state' });
+
+      assert.equal(
+        harness.document.querySelector('[data-key="select:lodash"]')?.getAttribute('aria-label'),
+        'Select lodash',
+      );
+      (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).click();
+      (harness.document.querySelector('[data-key="update-selected"]') as HTMLButtonElement).click();
+
+      assert.deepEqual(harness.posted.at(-1), {
+        ids: ['lodash'],
+        projectUris: [WEB.uri, API.uri],
+        type: 'updatePackages',
+      });
+    });
+
+    it('keeps a tick on a row a filter hides, but sends and counts only the rows shown', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [AXIOS, LODASH] }), type: 'state' });
+      const query = harness.document.querySelector<HTMLInputElement>('[data-key="query"]');
+      const typed = (text: string): void => {
+        const view = harness.document.defaultView;
+        assert.ok(query && view);
+        query.value = text;
+        query.dispatchEvent(new view.Event('input'));
+      };
+      const updateSelected = (): HTMLButtonElement =>
+        harness.document.querySelector('[data-key="update-selected"]') as HTMLButtonElement;
+
+      (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).click();
+      (harness.document.querySelector('[data-key="select:axios"]') as HTMLInputElement).click();
+      typed('axios');
+
+      assert.equal(harness.document.querySelector('[data-key="select:lodash"]'), null);
+      assert.equal(updateSelected().textContent, 'Update selected (1)');
+      updateSelected().click();
+      assert.deepEqual((harness.posted.at(-1) as { ids?: string[] }).ids, ['axios']);
+
+      typed('');
+      assert.equal(
+        (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).checked,
+        true,
+      );
+      assert.equal(updateSelected().textContent, 'Update selected (2)');
+    });
+
+    it('marks a held package, gives it no tick box, disables its Update with the reason, and leaves it out of Update all', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({
+        state: state({ packages: [HELD_AXIOS, LODASH] }),
+        type: 'state',
+      });
+
+      assert.equal(harness.document.querySelector('[data-key="select:axios"]'), null);
+      assert.equal(
+        (harness.document.querySelector('[data-key="update:axios"]') as HTMLButtonElement).disabled,
+        true,
+      );
+      assert.equal(
+        harness.document.querySelector('[data-key="updates:axios"] .badge.held')?.textContent,
+        'Held',
+      );
+      assert.match(texts(harness, '.row-note')[0] ?? '', /^Held: Update all, Update selected/u);
+
+      (harness.document.querySelector('[data-key="update-all"]') as HTMLButtonElement).click();
+      assert.deepEqual(harness.posted.at(-1), {
+        ids: ['lodash'],
+        projectUris: [WEB.uri, API.uri],
+        type: 'updatePackages',
+      });
+    });
+
+    it('holds and releases from the details, for the projects shown', () => {
+      const harness = mount({
+        projectFilter: WEB.uri,
+        query: '',
+        selectedId: 'axios',
+        tab: 'installed',
+      });
+      harness.app.handleMessage({ state: state(), type: 'state' });
+      (harness.document.querySelector('[data-key="details-hold"]') as HTMLButtonElement).click();
+
+      assert.deepEqual(harness.posted.at(-1), {
+        held: true,
+        id: 'axios',
+        projectUris: [WEB.uri],
+        type: 'setHold',
+      });
+    });
+  });
+
   it('consolidates from the Consolidate tab', () => {
     const harness = mount({ projectFilter: '', query: '', tab: 'consolidate' });
     harness.app.handleMessage({ state: state(), type: 'state' });

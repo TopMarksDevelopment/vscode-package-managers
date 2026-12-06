@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 
-import { needsConfirmation, planUpdateOperations } from '../extension/packages/updateOperations';
+import {
+  heldLeftNote,
+  needsConfirmation,
+  planUpdateOperations,
+} from '../extension/packages/updateOperations';
 import type { InstalledPackage, PackageInstall } from '../shared/model';
 
 const APP = 'file:///src/App/App.csproj';
@@ -148,5 +152,19 @@ describe('needsConfirmation', () => {
     const one = planUpdateOperations({ ids: ['Serilog'], packages, projectLocations: [APP] });
 
     assert.equal(needsConfirmation(one, changing(APP, WORKER, TESTS)), true);
+  });
+});
+
+describe('heldLeftNote', () => {
+  it('names each held project an install left out, and says nothing when none was', () => {
+    assert.equal(heldLeftNote('Serilog', []), undefined);
+    assert.equal(
+      heldLeftNote('Serilog', ['App']),
+      'Serilog is held in App, so that project is left as it is.',
+    );
+    assert.equal(
+      heldLeftNote('Serilog', ['App', 'Worker']),
+      'Serilog is held in App, Worker, so those projects are left as they are.',
+    );
   });
 });

@@ -193,6 +193,9 @@ The extension host side, in `src/family/extension/`:
 - `glob.ts`: pattern matching in time bounded by the product of the two lengths, since a repository
   chooses its patterns.
 - `links.ts`: a link is kept only if it is `http:` or `https:`.
+- `holds.ts`: the hold store over the workspace's storage, and the rule that a hold covers its share
+  group ([Choosing updates and holding packages](#choosing-updates-and-holding-packages)), and
+  `hostHolds.ts`, each host's one way to use them.
 - `knownProjects.ts`: a change from the webview names projects by URI, and runs only if every one is
   a project the host's latest discovery found; one it does not know refuses the whole change.
 - `concurrency.ts`, `coalescedPoster.ts`, `steppedRun.ts`, `userInteraction.ts` and
@@ -203,11 +206,12 @@ The extension host side, in `src/family/extension/`:
 The webview side, in `src/family/webview/`: the bootstrap and message loop, safe element creation,
 the shell, the tab strip, the package row and list, the source row, the details' project list, the
 disclosure and advisories, the notice of unchecked packages, the Show all list of names, the rule
-for answering a search or details request, `changeState.ts`, and `scopeUris` in `shell.ts`: a bulk
-change is sent for the picked project or every project, never more than `MAX_SCOPED_PROJECTS`
-(`src/family/projectScope.ts`), past which the view says to pick a project instead.
-`src/family/severity.ts` holds the severity order for both sides, and `media/main.css` is the one
-stylesheet, which each extension's build copies so the views cannot drift apart.
+for answering a search or details request, `changeState.ts`, `selection.ts` (the tick boxes, Select
+all, Update selected and Hold), and `scopeUris` in `shell.ts`: a bulk change is sent for the picked
+project or every project, never more than `MAX_SCOPED_PROJECTS` (`src/family/projectScope.ts`), past
+which the view says to pick a project instead. `src/family/severity.ts` holds the severity order for
+both sides, and `media/main.css` is the one stylesheet, which each extension's build copies so the
+views cannot drift apart.
 
 ## Before the workspace is trusted
 
@@ -462,6 +466,68 @@ its child, and Composer can roll back only on SIGINT, which Windows lacks.
 
 A write that fails still restores every file already written by the change. So cancelling is the
 only way to end with some steps done and others not, and the warning says so.
+
+## Choosing updates and holding packages
+
+Every manager's **Updates** tab has a tick box on each row, **Select all** and **Update selected
+(N)** beside **Update all**, and every package's details can **Hold** it. The shared parts are
+`src/family/webview/selection.ts` and `src/family/extension/holds.ts`; each manager decides which
+rows can be chosen (those its own Update all would move) and what an update sends.
+
+- **Update selected is Update all for the chosen rows.** It sends the same message, with the same
+  rules (only the lock, only within a constraint, not a pin), for fewer packages. Which rows are
+  chosen is the view's own state. A tick on a row a filter hides is kept, but only rows shown are
+  sent or counted, so "Update selected (N)" is always what a click sends; a held row is never sent.
+- **A hold is per project and package**, as the owner chose, and lives in the workspace's own
+  storage (VS Code's `workspaceState`), one list per manager. It lasts across reloads, writes no
+  file in the repository and is not shared with a team. A package is matched by the manager's own
+  canonical name (NuGet and Composer lower-case, Python normalises, crates.io treats `-` and `_` as
+  one), so writing it differently does not slip a hold.
+- **The host owns holds** (`ManagerHolds` in `hostHolds.ts`, over `holds.ts`): every manager's
+  `setHold`, the marks the view shows, the packages a bulk change plans from, and the check after a
+  run go through it. A new hold is accepted only for a project of the latest discovery and a package
+  the host lists there; a release always is. The stored list is read as untrusted: each entry is
+  checked, its name put in canonical form again, and one the manager's rule refuses is dropped;
+  every comparison goes through that one guarded step, so a name the rule refuses is never held and
+  never throws. At most 1,000 holds are kept; when that is full, holds on a project or package no
+  longer listed make room before a new hold is refused. Until then a hold outlives its package, so a
+  package removed and added again later is held again.
+- **A held package is left out of Update all, Update selected, its row's Update and Consolidate.**
+  Installing a version chosen in its details still works: that is an explicit choice. The host
+  leaves held installs out of every such plan itself; the view's marks are only presentation.
+  NuGet's Consolidate and Updates rows install through the details, so that install says which tab
+  it came from and the host leaves held projects out of it, naming each one it leaves. Holding needs
+  no trust, since it only narrows what a change may touch.
+- **A hold covers what shares a write with the held project.** Members of a Cargo, uv, pub or
+  go.work workspace share one lock or build list, JavaScript workspace members share the lockfile
+  above them (a member with a stray lockfile of its own is a group of its own, and projects with no
+  lockfile above them share nothing), and projects that take versions from one NuGet
+  `Directory.Packages.props` change together, so changing one would move the held one too. Each
+  manager names the group (`workspaceShareGroup`, `projectShareGroup`); an install in a group that
+  holds the package is marked held through it, and Release is offered only where the hold is the
+  project's own. In Maven, an edit can reach a held declaration in more ways than can be listed (a
+  property, a compound version, a parent's management, a BOM imported at a property, a BOM another
+  BOM imports, a BOM that is a workspace module, a property set from another), so the host does not
+  list them: it asks the resolver. Before a change is made, the planned edits are applied in memory
+  and the workspace read again by the same model builder that reads versions for the view; when that
+  moves a held declaration, halving finds the edits that do, alone or together, and only those are
+  left out, naming the held one. It fails closed, and the marks are found the same way, asking no
+  repository; the Maven design's Holds section has the rules (`holdCheck.ts`).
+- **A tool can still move a held package.** Holding keeps a package out of the changes chosen here,
+  not out of what a tool resolves while it makes another: Go's minimal version selection can raise a
+  held module that another requirement needs, and `cargo`, `npm`, `uv`, `pub` and `composer` can
+  move a held package in the lock as they resolve. After each run the host compares, for each held
+  package and project, the versions it reads back with those before (a set, since a project can
+  declare a package twice) and, if they changed, says which, from and to; it undoes nothing. The
+  package and projects an explicit install chose are not compared: moving them was the point. Maven
+  and NuGet edit only the files they are asked to, so they run no such check.
+- **What it looks like.** A held row says **Held** in a badge, as text, has no tick box, and its
+  Update is disabled with the hold as the row's note. The tick boxes are native checkboxes, each its
+  own Tab stop and named "Select _package_" (Maven by `group:artifact`); Select all is mixed while
+  some are chosen; "Update selected (N)" carries its count as visible text, so disabled at none it
+  needs no tooltip. The details say whether the package is held here, partly or through a shared
+  lock, as a live status, with one button that holds it (the rest, when partly held) or releases it.
+  It keeps one key whatever it says, so focus stays on it when the view is drawn again.
 
 ## The views
 
