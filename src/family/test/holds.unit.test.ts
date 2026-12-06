@@ -221,6 +221,18 @@ describe('HoldStore', () => {
     assert.equal(store.isHeld(WEB, 'good'), true);
     assert.deepEqual(store.mark([installed('Good', WEB)])[0]?.installs[0]?.held, 'here');
     assert.equal(await store.set([WEB], 'worse!', true), 'That package cannot be held.');
+    // Nor do the checks throw when a package listed has a name the rule refuses.
+    assert.equal(store.isHeld(WEB, 'worse!'), false);
+    assert.deepEqual(store.mark([installed('worse!', WEB)])[0]?.installs[0]?.held, undefined);
+    const errors: string[] = [];
+    await applyHold({
+      packages: [installed('worse!', WEB)],
+      projects: [{ uri: WEB }],
+      request: { held: true, id: 'worse!', projectUris: [WEB] },
+      showError: (message) => errors.push(message),
+      store,
+    });
+    assert.equal(errors.length, 1);
   });
 
   it('at the limit, drops holds on projects or packages that are gone before refusing', async () => {

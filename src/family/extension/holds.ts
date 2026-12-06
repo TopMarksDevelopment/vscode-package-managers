@@ -57,10 +57,10 @@ export type ShareGroup = (projectUri: string) => string;
 
 /**
  * The finer form, for a manager whose shared writes are not per project: what a change to this
- * install writes (a Maven property, say, which can set other artifacts too). Installs with the same
- * key move together.
+ * install could write (a Maven property, say, which can set other artifacts too), one key or
+ * several. Installs that share a key move together.
  */
-export type ShareKey<Install> = (id: string, install: Install) => string;
+export type ShareKey<Install> = (id: string, install: Install) => string | readonly string[];
 
 const ALONE: ShareGroup = (projectUri) => projectUri;
 
@@ -89,8 +89,11 @@ export class HoldStore {
     public readonly canonical: (name: string) => string,
   ) {}
 
-  /** The canonical name, or none for a name the manager's rule refuses (Python's throws). */
-  private canonicalOrUndefined(name: string): string | undefined {
+  /**
+   * The canonical name, or none for a name the manager's rule refuses (Python's throws). Every
+   * comparison goes through this, so a name the rule refuses is never held and never throws.
+   */
+  public canonicalOrUndefined(name: string): string | undefined {
     try {
       return this.canonical(name);
     } catch {
@@ -99,7 +102,13 @@ export class HoldStore {
   }
 
   public isHeld(projectUri: string, name: string): boolean {
-    const key = holdKey(projectUri, this.canonical(name));
+    const canonicalName = this.canonicalOrUndefined(name);
+
+    if (canonicalName === undefined) {
+      return false;
+    }
+
+    const key = holdKey(projectUri, canonicalName);
     return this.read().some((hold) => holdKey(hold[0], hold[1]) === key);
   }
 
@@ -154,7 +163,7 @@ export class HoldStore {
     group: ShareGroup = ALONE,
   ): Package[] {
     return this.markBy(packages, (id, install) =>
-      holdKey(group(install.projectUri), this.canonical(id)),
+      holdKey(group(install.projectUri), this.canonicalOrUndefined(id) ?? id),
     );
   }
 
@@ -163,19 +172,33 @@ export class HoldStore {
     packages: readonly Package[],
     share: ShareKey<InstallOf<Package>>,
   ): Package[] {
+    const keysOf = (id: string, install: InstallOf<Package>): readonly string[] => {
+      const keys = share(id, install);
+      return typeof keys === 'string' ? [keys] : keys;
+    };
+
+    return this.markByKeys(packages, keysOf);
+  }
+
+  private markByKeys<Package extends HoldablePackage>(
+    packages: readonly Package[],
+    keysOf: (id: string, install: InstallOf<Package>) => readonly string[],
+  ): Package[] {
     const holds = new Set(this.read().map((hold) => holdKey(hold[0], hold[1])));
 
     if (holds.size === 0) {
       return [...packages];
     }
 
-    const here = (id: string, install: InstallOf<Package>): boolean =>
-      holds.has(holdKey(install.projectUri, this.canonical(id)));
+    const here = (id: string, install: InstallOf<Package>): boolean => {
+      const canonicalName = this.canonicalOrUndefined(id);
+      return canonicalName !== undefined && holds.has(holdKey(install.projectUri, canonicalName));
+    };
     const heldShares = new Set(
       packages.flatMap((entry) =>
         entry.installs
           .filter((install) => here(entry.id, install))
-          .map((install) => share(entry.id, install)),
+          .flatMap((install) => keysOf(entry.id, install)),
       ),
     );
 
@@ -187,7 +210,7 @@ export class HoldStore {
       const marks = entry.installs.map((install): HeldBy | undefined =>
         here(entry.id, install)
           ? 'here'
-          : heldShares.has(share(entry.id, install))
+          : keysOf(entry.id, install).some((key) => heldShares.has(key))
             ? 'shared'
             : undefined,
       );
@@ -326,7 +349,7 @@ export async function applyHold<Package extends HoldablePackage>(options: {
   readonly store: HoldStore;
 }): Promise<void> {
   const { packages, request, showError, store } = options;
-  const canonical = store.canonical;
+  const canonical = (name: string): string | undefined => store.canonicalOrUndefined(name);
   const projects = knownProjects(options.projects, request.projectUris, showError);
 
   if (!projects) {
@@ -335,12 +358,15 @@ export async function applyHold<Package extends HoldablePackage>(options: {
 
   const listed = new Set(
     packages.flatMap((entry) =>
-      entry.installs.map((install) => holdKey(install.projectUri, canonical(entry.id))),
+      entry.installs.map((install) => holdKey(install.projectUri, canonical(entry.id) ?? '')),
     ),
   );
   const name = canonical(request.id);
 
-  if (request.held && !projects.every((project) => listed.has(holdKey(project.uri, name)))) {
+  if (
+    request.held &&
+    (name === undefined || !projects.every((project) => listed.has(holdKey(project.uri, name))))
+  ) {
     showError(`${request.id} is not in that project any more. Refresh and try again.`);
     return;
   }
