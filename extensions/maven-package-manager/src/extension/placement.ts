@@ -58,6 +58,12 @@ export interface ChangeIndex {
    * cannot be worked out keeps every one of them as it is (see `holdCheck.ts`).
    */
   readonly consulted: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Each project's parents and BOMs, with any of its profiles, that could not be read, with why
+   * (see `EffectiveModel`). A held declaration in a project with any is treated as of unknown
+   * version (see `holdCheck.ts`).
+   */
+  readonly unreadable: ReadonlyMap<string, readonly string[]>;
   readonly versions: ReadonlyMap<string, VersionTarget>;
 }
 
@@ -66,6 +72,7 @@ export const EMPTY_CHANGES: ChangeIndex = {
   consulted: new Map(),
   removals: new Map(),
   texts: new Map(),
+  unreadable: new Map(),
   versions: new Map(),
 };
 

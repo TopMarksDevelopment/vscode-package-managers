@@ -125,6 +125,27 @@ function planMoves(
   parts: PlanParts = emptyParts(),
 ): Plan {
   const byTarget = new Map<string, { readonly moves: Move[]; readonly target: VersionTarget }>();
+  let index: Map<string, { readonly id: string; readonly install: PackageInstall }[]> | undefined;
+  // Each declaration by the place its version is set, built once when an edit needs it.
+  const setBy = (): Map<string, { readonly id: string; readonly install: PackageInstall }[]> => {
+    if (!index) {
+      index = new Map();
+
+      for (const entry of input.packages) {
+        for (const install of entry.installs) {
+          const key = input.changes.versions.get(installKey(entry.id, install))?.key;
+
+          if (key !== undefined) {
+            const here = index.get(key) ?? [];
+            here.push({ id: entry.id, install });
+            index.set(key, here);
+          }
+        }
+      }
+    }
+
+    return index;
+  };
 
   for (const move of moves) {
     const target = input.changes.versions.get(installKey(move.id, move.install));
@@ -182,12 +203,8 @@ function planMoves(
     });
 
     // Every declaration this one place sets, wherever it is, is expected at the new version.
-    for (const entry of input.packages) {
-      for (const install of entry.installs) {
-        if (input.changes.versions.get(installKey(entry.id, install))?.key === target.key) {
-          parts.expectations.push({ ...identity(entry.id, install), kind: 'version', version });
-        }
-      }
+    for (const { id, install } of setBy().get(target.key) ?? []) {
+      parts.expectations.push({ ...identity(id, install), kind: 'version', version });
     }
   }
 

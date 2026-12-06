@@ -23,6 +23,8 @@ export class RemotePoms {
     string,
     Promise<{ readonly pom: LoadedPom } | { readonly reason: string }>
   >();
+  /** POMs asked for since the phase began: a refresh, or one read of a hold check. */
+  private asked = 0;
 
   public constructor(
     private readonly central: RepositoryPoms,
@@ -47,9 +49,26 @@ export class RemotePoms {
       return kept;
     }
 
-    const answer = this.fetch(groupId, artifactId, version, coordinates, declaresRepositories);
+    this.asked += 1;
+    const answer = this.fetch(
+      groupId,
+      artifactId,
+      version,
+      coordinates,
+      declaresRepositories,
+      this.asked,
+    );
     this.read.set(coordinates, answer);
     return answer;
+  }
+
+  /**
+   * Starts a phase of its own for the cap: a hold check reads the workspace many times with one set
+   * of answers, and each read may ask for as many POMs as one refresh. Answers already read are
+   * kept, so they are not asked for again.
+   */
+  public phase(): void {
+    this.asked = 0;
   }
 
   private async fetch(
@@ -58,6 +77,7 @@ export class RemotePoms {
     version: string,
     coordinates: string,
     declaresRepositories: boolean,
+    asked: number,
   ): Promise<{ readonly pom: LoadedPom } | { readonly reason: string }> {
     if (this.blocked) {
       return { reason: this.blocked };
@@ -74,7 +94,7 @@ export class RemotePoms {
     const where = routeWords(this.central.files.route);
 
     // Counted before asking, so a repository cannot make one refresh ask without end.
-    if (this.read.size > MAX_REMOTE_POMS) {
+    if (asked > MAX_REMOTE_POMS) {
       return {
         reason: `More than ${MAX_REMOTE_POMS} POMs would be fetched from ${where} in one refresh, more than are.`,
       };

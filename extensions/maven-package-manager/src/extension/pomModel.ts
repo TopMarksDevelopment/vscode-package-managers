@@ -116,6 +116,11 @@ export type EffectiveModel =
       readonly managed: ReadonlyMap<string, ManagedEntry>;
       /** What bears on reading the model: a parent or BOM that could not be read, phrased. */
       readonly notes: readonly string[];
+      /**
+       * Each parent or BOM the model needed and could not read (not there, a failure, offline, the
+       * cap, a check that asks no repository), with why. What one would have set is not known.
+       */
+      readonly unreadable: readonly string[];
       readonly version?: string;
     }
   | { readonly kind: 'refused'; readonly reason: string };
@@ -186,6 +191,7 @@ export class ModelBuilder {
     const consulted = new Set(
       poms.flatMap((pom) => (pom.source.kind === 'workspace' ? [pom.source.location] : [])),
     );
+    const unreadable = new Set(missingParent === undefined ? [] : [missingParent]);
 
     // Inheritance merges management by key as written, the project's first (and, within one POM,
     // the first entry of a key, seen); interpolation follows, in the project's own context (seen).
@@ -240,7 +246,12 @@ export class ModelBuilder {
 
       if (imported.kind === 'refused') {
         notes.push(imported.reason);
+        unreadable.add(imported.reason);
         continue;
+      }
+
+      for (const reason of imported.unreadable) {
+        unreadable.add(reason);
       }
 
       for (const [key, entry] of imported.managed) {
@@ -274,6 +285,7 @@ export class ModelBuilder {
       lineage: poms.map((pom) => pom.source),
       managed,
       notes,
+      unreadable: [...unreadable],
       ...(artifactId === undefined ? {} : { artifactId }),
       ...(groupId === undefined ? {} : { groupId: expand(groupId).text }),
       ...(version === undefined ? {} : { version: expand(version).text }),
@@ -349,6 +361,7 @@ export class ModelBuilder {
         readonly consulted: readonly string[];
         readonly kind: 'read';
         readonly managed: ReadonlyMap<string, ManagedEntry>;
+        readonly unreadable: readonly string[];
       }
   > {
     const groupId = expand(dependency.groupId ?? '');
@@ -432,7 +445,12 @@ export class ModelBuilder {
       );
     }
 
-    return { consulted: [...here, ...built.consulted], kind: 'read', managed: entries };
+    return {
+      consulted: [...here, ...built.consulted],
+      kind: 'read',
+      managed: entries,
+      unreadable: built.unreadable,
+    };
   }
 }
 

@@ -15,12 +15,16 @@ import {
 import type { HoldCheckPorts } from '../extension/holdCheck';
 import {
   holdCheckPorts,
+  holdId,
   HoldCheckStopped,
   LatestCheck,
   MAX_MARK_PROBES,
   placesReachingHolds,
+  planHeldWithProgress,
   planWithHolds,
+  withoutHold,
 } from '../extension/holdCheck';
+import { MAX_REMOTE_POMS, RemotePoms } from '../extension/pomResolver';
 import { installKey } from '../extension/placement';
 import type { RunPorts } from '../extension/changeRun';
 import type { RepositoryPoms } from '../extension/repositoryPoms';
@@ -297,19 +301,25 @@ describe('changeRun: pom.xml changes on disk', () => {
 
       function checkPorts(
         isHeld: HoldCheckPorts['isHeld'],
-        options: { readonly central?: RepositoryPoms; readonly keptOnly?: boolean } = {},
+        options: {
+          readonly blocked?: string;
+          readonly central?: RepositoryPoms;
+          readonly keptOnly?: boolean;
+        } = {},
       ): HoldCheckPorts {
         return holdCheckPorts({
           central: options.central ?? centralPoms(central.client),
           files: new DiskFiles(workspace),
           isHeld,
           keptOnly: options.keptOnly ?? false,
-          settings: {},
+          settings: options.blocked === undefined ? {} : { blocked: options.blocked },
         });
       }
 
       async function plan(
-        held: { readonly id: string; readonly project: string },
+        held:
+          | { readonly id: string; readonly project: string }
+          | readonly { readonly id: string; readonly project: string }[],
         build: (input: PlanInput, projectUris: (...names: string[]) => string[]) => Plan,
         wrap: (ports: HoldCheckPorts) => HoldCheckPorts = (ports) => ports,
       ): Promise<Checked> {
@@ -321,9 +331,12 @@ describe('changeRun: pom.xml changes on disk', () => {
           projects: found.projects,
         };
         const projectUris = (...names: string[]): string[] => uris(state, ...names);
-        const [heldUri] = projectUris(held.project);
+        const holds = (Array.isArray(held) ? held : [held]) as readonly {
+          readonly id: string;
+          readonly project: string;
+        }[];
         const isHeld = (projectUri: string, id: string): boolean =>
-          projectUri === heldUri && id === held.id;
+          holds.some((hold) => hold.id === id && projectUris(hold.project).includes(projectUri));
 
         return {
           checked: await planWithHolds(
@@ -393,7 +406,7 @@ describe('changeRun: pom.xml changes on disk', () => {
           await plan({ id: 'g:a', project: 'app' }, (input, at) =>
             planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
           ),
-          /property stack\.version .*g:a, which is held in app/u,
+          /property stack\.version .*g:a, (?:which is )?held in app/u,
         );
       });
 
@@ -413,7 +426,7 @@ describe('changeRun: pom.xml changes on disk', () => {
           await plan({ id: 'g:a', project: 'app' }, (input, at) =>
             planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
           ),
-          /g:a, which is held in app/u,
+          /g:a, (?:which is )?held in app/u,
         );
       });
 
@@ -491,7 +504,7 @@ describe('changeRun: pom.xml changes on disk', () => {
           await plan({ id: 'g:a', project: 'app' }, (input, at) =>
             planUpdate(input, { ids: [GUAVA], projectUris: at('lib') }),
           ),
-          /g:a is held in app, and its version could not be worked out/u,
+          /g:a is held in app, and what sets its version could not all be read \(The BOM x:missing-bom:1 could not be read: It is not on Maven Central\), so its version is not known for certain\./u,
         );
       });
 
@@ -523,7 +536,7 @@ describe('changeRun: pom.xml changes on disk', () => {
           await plan({ id: 'g:a', project: 'app' }, (input, at) =>
             planUpdate(input, { ids: ['g:b'], projectUris: at('wbom') }),
           ),
-          /^g:a is held in app, and its version could not be worked out\. The property r\.version .* is in a POM it is read from, so it is not made\.$/mu,
+          /^g:a is held in app, and what sets its version could not all be read \(The BOM x:missing-r:1 could not be read: [^)]*\), so its version is not known for certain\. The property r\.version .* is in a POM it is read from, so it is not made, even if it would not move it, until what is missing can be read\.$/mu,
         );
       });
 
@@ -561,7 +574,7 @@ describe('changeRun: pom.xml changes on disk', () => {
           await plan({ id: 'g:a', project: 'app' }, (input, at) =>
             planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
           ),
-          /property stack\.version .*g:a, which is held in app/iu,
+          /property stack\.version .*g:a, (?:which is )?held in app/iu,
         );
       });
 
@@ -570,8 +583,8 @@ describe('changeRun: pom.xml changes on disk', () => {
         // the read reports app's slf4j-api as moved only when both of these edits are made.
         const together = (ports: HoldCheckPorts): HoldCheckPorts => ({
           ...ports,
-          discover: async (files) => {
-            const found = await ports.discover(files);
+          discover: async (files, only) => {
+            const found = await ports.discover(files, only);
             const [rootPom, libPom] = await Promise.all(
               ['pom.xml', 'lib/pom.xml'].map((name) => files.readText(at(name), 1_000_000)),
             );
@@ -610,6 +623,391 @@ describe('changeRun: pom.xml changes on disk', () => {
           reasons,
           /, made together with .*, would also change org\.slf4j:slf4j-api, which is held in app, so neither is made\./u,
         );
+      });
+
+      describe('an import that outranks the held one’s source and cannot be read', () => {
+        // first:${stack.version} comes before second:1, which manages the held g:a. If first's new
+        // version cannot be read, what it would manage is not known: it could move g:a.
+        beforeEach(() => {
+          central.add('x:first:1', bomPom('first', dependency('g', 'c', '1.0')));
+          central.add('x:second:1', bomPom('second', dependency('g', 'a', '1.0')));
+          writeFileSync(
+            at('pom.xml'),
+            withImport(
+              withImport(
+                withProperty(ROOT, 'stack.version', '1'),
+                importOf('first', '${stack.version}'),
+              ),
+              importOf('second', '1'),
+            ),
+          );
+          writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+          writeFileSync(at('lib/pom.xml'), module('lib', dependency('g', 'b', '${stack.version}')));
+        });
+        const update = (input: PlanInput, at: (...names: string[]) => string[]): Plan =>
+          planUpdate(input, { ids: ['g:b'], projectUris: at('lib') });
+
+        it('keeps the edit when the new version is not there', async () => {
+          assertHeldBack(
+            await plan({ id: 'g:a', project: 'app' }, update),
+            /^The property stack\.version .* would leave g:a, held in app, read with a parent or BOM that cannot be read \(The BOM x:first:2\.0\.13 could not be read: It is not on Maven Central\), so what it does to it is not known, and it is not made\.$/mu,
+          );
+        });
+
+        it('keeps the edit when asking for the new version fails', async () => {
+          central.fail('x:first:2.0.13', 500);
+          assertHeldBack(
+            await plan({ id: 'g:a', project: 'app' }, update),
+            /would leave g:a, held in app, read with a parent or BOM that cannot be read \(The BOM x:first:2\.0\.13 could not be read: Maven Central answered 500\)/u,
+          );
+        });
+
+        it('keeps every POM the held one is read from when offline, which keeps more than it needs', async () => {
+          assertHeldBack(
+            await plan({ id: 'g:a', project: 'app' }, update, (ports) =>
+              checkPorts(ports.isHeld, { blocked: 'Maven is set to work offline.' }),
+            ),
+            /^g:a is held in app, and what sets its version could not all be read \(The BOM x:first:1 could not be read: Maven is set to work offline\), so its version is not known for certain\. The property stack\.version .* is in a POM it is read from, so it is not made, even if it would not move it, until what is missing can be read\.$/mu,
+          );
+        });
+      });
+
+      it('keeps every POM a held declaration of unknown version is read from, through nested workspace BOMs', async () => {
+        for (const name of ['outer', 'inner']) {
+          mkdirSync(at(name));
+        }
+        writeFileSync(at('outer/pom.xml'), bomPom('outer', importOf('inner', '1')));
+        writeFileSync(
+          at('inner/pom.xml'),
+          bomPom(
+            'inner',
+            importOf('missing-q', '1'),
+            '  <properties>\n    <q>1</q>\n  </properties>\n',
+          ).replace(
+            '</project>',
+            `  <dependencies>\n${dependency('g', 'b', '${q}')}  </dependencies>\n</project>`,
+          ),
+        );
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            ROOT.replace(
+              '<module>app</module>',
+              '<module>app</module>\n    <module>outer</module>\n    <module>inner</module>',
+            ),
+            importOf('outer', '1'),
+          ),
+        );
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('inner') }),
+          ),
+          /^g:a is held in app, .* The property q in inner\/pom\.xml is in a POM it is read from, so it is not made, even if it would not move it, until what is missing can be read\.$/mu,
+        );
+      });
+
+      it('keeps every POM a held declaration of unknown version is read from, through a workspace BOM’s workspace parent', async () => {
+        for (const name of ['wparent', 'wbom']) {
+          mkdirSync(at(name));
+        }
+        writeFileSync(
+          at('wparent/pom.xml'),
+          bomPom(
+            'wparent',
+            importOf('missing-q', '1'),
+            '  <properties>\n    <q>1</q>\n  </properties>\n',
+          ).replace(
+            '</project>',
+            `  <dependencies>\n${dependency('g', 'b', '${q}')}  </dependencies>\n</project>`,
+          ),
+        );
+        writeFileSync(
+          at('wbom/pom.xml'),
+          bomPom('wbom', dependency('g', 'a', '1.0')).replace(
+            '  <groupId>x</groupId>\n  <artifactId>wbom</artifactId>',
+            '  <parent>\n    <groupId>x</groupId>\n    <artifactId>wparent</artifactId>\n    <version>1</version>\n    <relativePath>../wparent/pom.xml</relativePath>\n  </parent>\n  <groupId>x</groupId>\n  <artifactId>wbom</artifactId>',
+          ),
+        );
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            ROOT.replace(
+              '<module>app</module>',
+              '<module>app</module>\n    <module>wparent</module>\n    <module>wbom</module>',
+            ),
+            importOf('wbom', '1'),
+          ),
+        );
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('wparent') }),
+          ),
+          /^g:a is held in app, .* The property q in wparent\/pom\.xml is in a POM it is read from, so it is not made, even if it would not move it, until what is missing can be read\.$/mu,
+        );
+      });
+
+      it('keeps every POM a held declaration of unknown version is read from, through an import in a profile alone', async () => {
+        mkdirSync(at('pbom'));
+        writeFileSync(
+          at('pbom/pom.xml'),
+          bomPom(
+            'pbom',
+            importOf('missing-q', '1'),
+            '  <properties>\n    <q>1</q>\n  </properties>\n',
+          ).replace(
+            '</project>',
+            `  <dependencies>\n${dependency('g', 'b', '${q}')}  </dependencies>\n</project>`,
+          ),
+        );
+        writeFileSync(
+          at('pom.xml'),
+          ROOT.replace('<module>app</module>', '<module>app</module>\n    <module>pbom</module>'),
+        );
+        writeFileSync(
+          at('app/pom.xml'),
+          module('app', dependency('g', 'a', '1.0')).replace(
+            '</project>',
+            `  <profiles>\n    <profile>\n      <id>p</id>\n      <dependencyManagement>\n        <dependencies>\n${importOf('pbom', '1')}        </dependencies>\n      </dependencyManagement>\n    </profile>\n  </profiles>\n</project>`,
+          ),
+        );
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('pbom') }),
+          ),
+          /^g:a is held in app, .* The property q in pbom\/pom\.xml is in a POM it is read from, so it is not made, even if it would not move it, until what is missing can be read\.$/mu,
+        );
+      });
+
+      it('keeps an edit the editor refuses, which cannot be checked', async () => {
+        const { checked } = await plan({ id: SLF4J, project: 'app' }, (input, at) => {
+          const planned = planUpdate(input, { ids: [GUAVA], projectUris: at('lib') });
+          return {
+            ...planned,
+            steps: planned.steps.map((step) => ({
+              ...step,
+              edits: step.edits.map((edit) => ({
+                ...edit,
+                edit: { kind: 'setProperty' as const, name: 'no.such.property', value: '1' },
+              })),
+            })),
+          };
+        });
+
+        assert.deepEqual(checked.steps, []);
+        assert.match(
+          checked.skipped.map((skip) => skip.reason).join('\n'),
+          /^The property guava\.version .* could not be checked against the holds \(.+\), so it is not made\.$/mu,
+        );
+      });
+
+      it('keeps a POM a held declaration of unknown version is read from without reading for it', async () => {
+        writeFileSync(at('pom.xml'), withImport(ROOT, importOf('missing-bom', '1')));
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        let reads = 0;
+        const { checked } = await plan(
+          { id: 'g:a', project: 'app' },
+          (input, at) => planUpdate(input, { ids: [GUAVA, SLF4J], projectUris: at('lib') }),
+          (ports) => ({
+            ...ports,
+            discover: (files, only) => {
+              reads += 1;
+              return ports.discover(files, only);
+            },
+          }),
+        );
+
+        // One read of the workspace as it is, and one of lib's edit: pom.xml's is kept unread.
+        assert.equal(reads, 2);
+        assert.deepEqual(
+          checked.steps.map((step) => step.displayPath),
+          ['lib/pom.xml'],
+        );
+      });
+
+      it('finds every edit that reaches a hold before planning again, and keeps the rest', async () => {
+        central.add('x:bom:1', bomPom('bom', dependency('g', 'a', '1.0')));
+        central.add('x:bom2:1', bomPom('bom2', dependency('g', 'c', '1.0')));
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            withImport(
+              withProperty(withProperty(ROOT, 'stack.version', '1'), 'other.version', '1'),
+              importOf('bom', '${stack.version}'),
+            ),
+            importOf('bom2', '${other.version}'),
+          ),
+        );
+        writeFileSync(
+          at('app/pom.xml'),
+          module('app', dependency('g', 'a') + dependency('g', 'c')),
+        );
+        writeFileSync(
+          at('lib/pom.xml'),
+          module(
+            'lib',
+            dependency('g', 'b', '${stack.version}') +
+              dependency('g', 'd', '${other.version}') +
+              dependency('com.google.guava', 'guava', '${guava.version}'),
+          ),
+        );
+        let plans = 0;
+        const { checked } = await plan(
+          [
+            { id: 'g:a', project: 'app' },
+            { id: 'g:c', project: 'app' },
+          ],
+          (input, at) => {
+            plans += 1;
+            return planUpdate(input, { ids: ['g:b', 'g:d', GUAVA], projectUris: at('lib') });
+          },
+        );
+        const kept = checked.steps.flatMap((step) => step.edits.map((edit) => edit.description));
+        const reasons = checked.skipped.map((skip) => skip.reason).join('\n');
+
+        assert.deepEqual(kept, ['the property guava.version in pom.xml'], reasons);
+        assert.match(reasons, /stack\.version .*held in app/u);
+        assert.match(reasons, /other\.version .*held in app/u);
+        // The first plan, the one without the holds (unchecked), and one after both are found.
+        assert.equal(plans, 3);
+      });
+
+      it('checks an Update all of 300 modules with 20 holds reached through BOMs in a few seconds', async function () {
+        this.timeout(60_000);
+        const count = 300;
+        const reachedThroughBoms = 20;
+        const names = Array.from({ length: count }, (_, index) => `m${String(index)}`);
+        writeFileSync(
+          at('pom.xml'),
+          ROOT.replace(
+            '<module>lib</module>\n    <module>app</module>',
+            names.map((name) => `<module>${name}</module>`).join('\n    '),
+          ).replace(
+            '<guava.version>',
+            `${names.map((name) => `<${name}.v>1</${name}.v>`).join('\n    ')}\n    <guava.version>`,
+          ),
+        );
+        names.forEach((name, index) => {
+          const reached = index < reachedThroughBoms;
+          mkdirSync(at(name));
+          let text = module(
+            name,
+            dependency('g', `d${String(index)}`, `\${${name}.v}`) +
+              dependency('g', `l${String(index)}`, '1.0') +
+              (reached ? dependency('g', `a${String(index)}`) : ''),
+          );
+
+          if (reached) {
+            central.add(
+              `x:b${String(index)}:1`,
+              bomPom(`b${String(index)}`, dependency('g', `a${String(index)}`, '1.0')),
+            );
+            text = text.replace(
+              '  <dependencies>',
+              `  <dependencyManagement>\n    <dependencies>\n${importOf(`b${String(index)}`, `\${${name}.v}`)}    </dependencies>\n  </dependencyManagement>\n  <dependencies>`,
+            );
+          }
+
+          writeFileSync(at(`${name}/pom.xml`), text);
+        });
+        let reads = 0;
+        const started = Date.now();
+        const { checked } = await plan(
+          names.slice(0, reachedThroughBoms).map((name, index) => ({
+            id: `g:a${String(index)}`,
+            project: name,
+          })),
+          (input, at) =>
+            planUpdate(input, {
+              ids: input.packages.map((entry) => entry.id),
+              projectUris: at(...names),
+            }),
+          (ports) => ({
+            ...ports,
+            discover: (files, only) => {
+              reads += 1;
+              return ports.discover(files, only);
+            },
+          }),
+        );
+        const heldBack = checked.skipped.filter((skip) => / held in m\d+/u.test(skip.reason));
+
+        // Each of the 20 properties a BOM is imported at is kept, alone; every other edit is made.
+        assert.equal(heldBack.length, reachedThroughBoms);
+        assert.equal(
+          checked.steps.reduce((total, step) => total + step.edits.length, 0),
+          count * 2 - reachedThroughBoms,
+        );
+        // Split in halves, about two reads per halving for each, rather than one per edit.
+        assert.ok(reads < 250, `${String(reads)} reads`);
+        assert.ok(Date.now() - started < 30_000);
+      });
+
+      describe('Cancel', () => {
+        async function checkWith(
+          ui: Parameters<typeof planHeldWithProgress>[0],
+          onRead: (reads: number) => void = () => undefined,
+        ): Promise<Plan | undefined> {
+          const found = await discover();
+          const state: PlanInput = {
+            changes: found.changes,
+            displayPath: (location) => new DiskFiles(workspace).displayPath(location),
+            packages: updated(found.packages),
+            projects: found.projects,
+          };
+          const [app] = uris(state, 'app');
+          const ports = checkPorts((projectUri, id) => projectUri === app && id === SLF4J);
+          let reads = 0;
+
+          return planHeldWithProgress(
+            ui,
+            'Update all',
+            (input) => planUpdate(input, { ids: [GUAVA], projectUris: uris(state, 'lib') }),
+            state,
+            {
+              ...ports,
+              discover: async (files, only) => {
+                const read = await ports.discover(files, only);
+                reads += 1;
+                onRead(reads);
+                return read;
+              },
+            },
+          );
+        }
+
+        it('drops the plan when pressed during the last read', async () => {
+          let cancelled = false;
+          const planned = await checkWith(
+            { withProgress: (_title, task) => task(() => cancelled) },
+            (reads) => {
+              // The workspace as it is, then the plan's edits: the second read is the last.
+              cancelled = reads === 2;
+            },
+          );
+
+          assert.equal(planned, undefined);
+        });
+
+        it('drops the plan when pressed as the check ends', async () => {
+          let cancelled = false;
+          const planned = await checkWith({
+            withProgress: async (_title, task) => {
+              const result = await task(() => cancelled);
+              cancelled = true;
+              return result;
+            },
+          });
+
+          assert.equal(planned, undefined);
+        });
+
+        it('keeps the plan when not pressed', async () => {
+          const planned = await checkWith({ withProgress: (_title, task) => task(() => false) });
+
+          assert.equal(planned?.steps.length, 1);
+        });
       });
 
       it('still changes what reaches no held declaration, and the held one never', async () => {
@@ -740,6 +1138,32 @@ describe('changeRun: pom.xml changes on disk', () => {
 
           // The first read is of the workspace as it is; each place after it is one more.
           assert.equal(reads, 1 + MAX_MARK_PROBES);
+        });
+
+        it('drop a released hold’s marks, and keep those another hold makes', () => {
+          const marks = new Map([
+            ['one', new Set([holdId('app', 'g:a')])],
+            ['both', new Set([holdId('app', 'g:a'), holdId('lib', 'g:c')])],
+          ]);
+          const left = withoutHold(marks, { id: 'g:a', projectUris: ['app'] });
+
+          assert.deepEqual([...left.keys()], ['both']);
+          assert.deepEqual([...(left.get('both') ?? [])], [holdId('lib', 'g:c')]);
+        });
+
+        it('count the cap on remote POMs per read of the check, not across it', async () => {
+          const remote = new RemotePoms(centralPoms(central.client), undefined);
+
+          for (let index = 0; index < MAX_REMOTE_POMS; index += 1) {
+            await remote.get('g', `a${String(index)}`, '1', false);
+          }
+
+          const over = await remote.get('g', 'over', '1', false);
+          remote.phase();
+          const next = await remote.get('g', 'next', '1', false);
+
+          assert.match('reason' in over ? over.reason : '', /^More than 200 POMs/u);
+          assert.match('reason' in next ? next.reason : '', /^It is not on Maven Central/u);
         });
 
         it('stop when a newer run starts', async () => {

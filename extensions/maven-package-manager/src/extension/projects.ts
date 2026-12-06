@@ -38,6 +38,11 @@ export interface DiscoveryOptions {
    * For a hold check, which reads the workspace many times over: the POMs already parsed, by
    * location, each reused while its text is the same; and one set of remote answers for every read.
    */
+  /**
+   * For a hold check: build the models of these projects alone. The rest are still read, for
+   * their parents and BOMs, but list no declarations.
+   */
+  readonly only?: ReadonlySet<string>;
   readonly reuse?: {
     readonly parsed: Map<string, { readonly pom: WorkspacePom; readonly text: string }>;
     readonly remote: RemotePoms;
@@ -109,6 +114,7 @@ export async function discoverProjects(
   }[] = [];
   const lineages = new Map<string, readonly string[]>();
   const consulted = new Map<string, readonly string[]>();
+  const unreadable = new Map<string, readonly string[]>();
   const projectEdits = new Map<string, ProjectEdits>();
   const settingsNamed = new Set<string>();
   const projects = await Promise.all(
@@ -136,6 +142,11 @@ export async function discoverProjects(
       const document = pom.document;
       const name = document.artifactId ?? fallbackName;
       const packaging = document.packaging ?? 'jar';
+
+      if (options.only && !options.only.has(location)) {
+        return { ...base, name, packaging };
+      }
+
       const commandLine = await configs.of(location);
 
       if (commandLine?.namesSettings) {
@@ -155,6 +166,7 @@ export async function discoverProjects(
       projectEdits.set(location, { location, managed: model.managed });
       const rows = [...model.dependencies];
       const read = new Set([location, ...model.consulted]);
+      const missing = new Set(model.unreadable);
 
       for (const profile of document.profiles) {
         const variant = await builder.build(pom, profile, commandLine);
@@ -165,10 +177,18 @@ export async function discoverProjects(
           for (const consultedLocation of variant.consulted) {
             read.add(consultedLocation);
           }
+
+          for (const reason of variant.unreadable) {
+            missing.add(reason);
+          }
         }
       }
 
       consulted.set(location, [...read]);
+
+      if (missing.size > 0) {
+        unreadable.set(location, [...missing].sort());
+      }
 
       for (const row of rows) {
         records.push({
@@ -211,7 +231,7 @@ export async function discoverProjects(
   });
 
   return {
-    changes: { ...placed.changes, consulted, projects: projectEdits, texts },
+    changes: { ...placed.changes, consulted, projects: projectEdits, texts, unreadable },
     packages: groupInstalls(placed.installs),
     projects,
     readable: readableFiles(placed.installs, projects),

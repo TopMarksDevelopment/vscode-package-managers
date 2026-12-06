@@ -43,7 +43,8 @@ import {
   HoldCheckStopped,
   LatestCheck,
   placesReachingHolds,
-  planWithHolds,
+  planHeldWithProgress,
+  withoutHold,
 } from './holdCheck';
 import {
   describeShared,
@@ -132,7 +133,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   /** The latest read, which a hold's check reads again with an edit made. */
   private discovery: Discovery | undefined;
   /** The places whose change would move a held declaration (see `holdCheck.ts`), for the marks. */
-  private heldReach: ReadonlySet<string> = new Set();
+  private heldReach: ReadonlyMap<string, ReadonlySet<string>> = new Map();
   /** The background work for the marks, of which a newer run stops the older. */
   private readonly heldReachCheck = new LatestCheck();
   private pendingTab: PackageTab | undefined;
@@ -411,6 +412,12 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
     await this.holds.set({ held, id, projectUris });
+
+    // A released hold's marks go now, not when the work below ends; a new hold's come with it.
+    if (!held) {
+      this.heldReach = withoutHold(this.heldReach, { id, projectUris });
+    }
+
     await this.postState();
     void this.findHeldReach();
   }
@@ -497,7 +504,9 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           ),
           projects: discovery.projects,
         };
-        const planned = held ? await this.planHeld(title, plan, input) : plan(input);
+        const planned = held
+          ? await planHeldWithProgress(ui, title, plan, input, this.holdPorts(false))
+          : plan(input);
 
         if (!planned) {
           ui.showInformation(
@@ -551,41 +560,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     if (ran) {
       await this.refresh();
-    }
-  }
-
-  /**
-   * The plan with holds checked (see `planWithHolds`), shown in progress since each check reads the
-   * workspace again; Cancel stops it, and nothing is changed. Undefined when cancelled.
-   */
-  private async planHeld(
-    title: string,
-    plan: (input: PlanInput) => Plan,
-    input: PlanInput,
-  ): Promise<Plan | undefined> {
-    const abort = new AbortController();
-
-    try {
-      return await this.dependencies.ui.withProgress(
-        `${title}: checking holds`,
-        (cancelled) =>
-          planWithHolds(plan, input, this.holdPorts(false), {
-            // Cancel is seen between reads of the workspace, each of which stops at the next.
-            onRead: () => {
-              if (cancelled()) {
-                abort.abort();
-              }
-            },
-            signal: abort.signal,
-          }),
-        { cancellable: true },
-      );
-    } catch (error) {
-      if (error instanceof HoldCheckStopped) {
-        return undefined;
-      }
-
-      throw error;
     }
   }
 
