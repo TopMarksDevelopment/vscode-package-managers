@@ -52,4 +52,17 @@ describe('consolidation rule', () => {
       'one movable install is enough',
     );
   });
+
+  it('does not move an install whose engine is below the target, and says why', () => {
+    const capped = install({
+      consolidateBlockedReason:
+        '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in old allows 1.116.',
+    });
+
+    assert.equal(canConsolidate(capped, '1.120.0'), false);
+    assert.equal(
+      consolidationBlock([capped], '1.120.0'),
+      '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in old allows 1.116.',
+    );
+  });
 });

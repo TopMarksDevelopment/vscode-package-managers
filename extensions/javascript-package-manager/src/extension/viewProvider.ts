@@ -68,7 +68,16 @@ import {
   validateRegistryUrl,
   validateScope,
 } from './registrySources';
-import { baselineOf, compareVersionsDescending, isPrerelease, isRegistryRange } from './versions';
+import {
+  baselineOf,
+  compareVersionsDescending,
+  isPrerelease,
+  isRegistryRange,
+  strictestCeiling,
+  VSCODE_TYPES,
+  vscodeVersionOf,
+  withinCeiling,
+} from './versions';
 import { vscodeWorkspaceFiles } from './workspaceFiles';
 
 /** Prefix of the context keys the title bar's filter buttons read (see the manifest). */
@@ -646,12 +655,16 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         tagsByVersion.set(tagged, [...(tagsByVersion.get(tagged) ?? []), tag]);
       }
 
+      const limit = id === VSCODE_TYPES ? strictestCeiling(this.projects) : undefined;
       const versions = packument.versions
         .map((entry) => ({
           deprecated: entry.deprecated,
           prerelease: isPrerelease(entry.version),
           tags: tagsByVersion.get(entry.version) ?? [],
           version: entry.version,
+          ...(limit && !withinCeiling(entry.version, limit.ceiling)
+            ? { needsVsCode: vscodeVersionOf(entry.version) }
+            : {}),
         }))
         .sort((left, right) => compareVersionsDescending(left.version, right.version));
       const target = version ?? packument.distTags.latest ?? versions[0]?.version;
@@ -664,6 +677,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       const details: PackageDetails = {
         id,
         versions,
+        ...(limit ? { engineLimit: { allows: limit.ceiling.allows, project: limit.project } } : {}),
         ...(manifest
           ? {
               selected: {

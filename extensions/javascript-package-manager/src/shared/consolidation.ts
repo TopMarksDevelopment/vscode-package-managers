@@ -10,9 +10,17 @@ export function isOffTarget(install: PackageInstall, target: string | undefined)
   return target !== undefined && install.declaredVersion !== target;
 }
 
-/** Whether Consolidate moves an install: off the target, not a peer, and nothing blocks the edit. */
+/**
+ * Whether Consolidate moves an install: off the target, not a peer, and nothing blocks the edit or
+ * the target (for `@types/vscode`, a target past the project's `engines.vscode`).
+ */
 export function canConsolidate(install: PackageInstall, target: string | undefined): boolean {
-  return isOffTarget(install, target) && install.kind !== 'peer' && !install.updateBlockedReason;
+  return (
+    isOffTarget(install, target) &&
+    install.kind !== 'peer' &&
+    !install.updateBlockedReason &&
+    !install.consolidateBlockedReason
+  );
 }
 
 /**
@@ -29,6 +37,8 @@ export function consolidationBlock(
 
   const blocked = installs.find((install) => isOffTarget(install, target));
   return blocked
-    ? (blocked.updateBlockedReason ?? 'Peer dependencies are edited in package.json.')
+    ? (blocked.updateBlockedReason ??
+        blocked.consolidateBlockedReason ??
+        'Peer dependencies are edited in package.json.')
     : undefined;
 }

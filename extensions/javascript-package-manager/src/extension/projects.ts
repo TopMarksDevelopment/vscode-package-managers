@@ -140,6 +140,7 @@ export async function discoverProjects(
       relativePath,
       ...(lockDirectory === undefined ? {} : { lockDirectory }),
       uri: manifestLocation,
+      ...(parsed.vscodeEngine === undefined ? {} : { vscodeEngine: parsed.vscodeEngine }),
       ...(choice.blockedReason ? { writeBlockedReason: choice.blockedReason } : {}),
     });
   }

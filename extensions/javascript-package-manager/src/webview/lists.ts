@@ -72,6 +72,8 @@ export function renderPackageList(
       const row = installedRow(installedPackage, installs, kind, target);
 
       return renderPackageRow(
+        // Why Consolidate cannot move it, else why it is held, else the row's own note (an
+        // @types/vscode cap).
         { ...row, held, note: blocked ?? heldNote ?? row.note },
         () => actions.openPackage(installedPackage.id, kind),
         action,
@@ -123,7 +125,11 @@ function installedRow(
   );
   const ranges = [...new Set(installs.map((install) => install.range))];
 
+  // Why a newer version is not offered (it needs a later VS Code than engines.vscode allows).
+  const capNote = installs.find((install) => install.updateCapNote)?.updateCapNote;
+
   return {
+    ...(capNote ? { note: capNote } : {}),
     description: lookupFailed
       ? (installedPackage.lookupMessage ?? 'Registry information is unavailable.')
       : installedPackage.description,

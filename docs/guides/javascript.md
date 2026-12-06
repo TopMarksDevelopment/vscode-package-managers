@@ -22,6 +22,11 @@ made, which program runs, and how registries and credentials are handled. Start 
   stays where a project already declares it; the chevron joined to Install offers **as a dev
   dependency** and **as an optional dependency**, for the selected projects that do not declare the
   package yet.
+- **`@types/vscode` follows `engines.vscode`.** In an extension project, an update never goes past
+  the oldest VS Code its `engines.vscode` allows (`^1.116.0` allows `1.116.x`), and the row says
+  when a newer version needs a later VS Code. An `engines.vscode` that is not a version range blocks
+  the update until it is fixed. The details still list every version, marked, for an explicit
+  choice.
 - **Sources** lists the registries your `.npmrc` configures, and adds or removes them.
 - **Readable in every built-in theme.** Text, icons and the edges of fields and checkboxes are
   checked against WCAG 2.2 level AA contrast in all eight of VS Code's built-in themes, including

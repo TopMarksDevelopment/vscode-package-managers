@@ -27,6 +27,11 @@ export interface ParsedManifest {
   readonly dependencies: readonly Omit<DependencyReference, 'resolved'>[];
   readonly name?: string;
   readonly packageManager?: string;
+  /**
+   * `engines.vscode` as written, when the manifest has one. Anything but a string is kept as an
+   * empty one, so it reads as a range that cannot be used rather than as no engine at all.
+   */
+  readonly vscodeEngine?: string;
 }
 
 export interface ManagerChoice {
@@ -56,8 +61,20 @@ export function parseManifest(text: string): ParsedManifest {
     );
   });
 
+  const engines = record.engines;
+  const vscodeEngine =
+    typeof engines === 'object' &&
+    engines !== null &&
+    !Array.isArray(engines) &&
+    Object.hasOwn(engines, 'vscode')
+      ? (engines as Record<string, unknown>).vscode
+      : undefined;
+
   return {
     dependencies,
+    ...(vscodeEngine === undefined
+      ? {}
+      : { vscodeEngine: typeof vscodeEngine === 'string' ? vscodeEngine : '' }),
     ...(typeof record.name === 'string' && record.name ? { name: record.name } : {}),
     ...(typeof record.packageManager === 'string' ? { packageManager: record.packageManager } : {}),
   };
