@@ -144,7 +144,7 @@ suite('Top Marks JavaScript Package Manager extension', function () {
       await fs.rm(root, { force: true, recursive: true });
     });
 
-    function harness(): {
+    function harness(manifests: readonly string[] = []): {
       errors: string[];
       provider: PackageManagerViewProvider;
       runs: { readonly cwd: string; readonly invocation: Invocation }[];
@@ -181,7 +181,10 @@ suite('Top Marks JavaScript Package Manager extension', function () {
         subscriptions,
         {
           environment: () => ({}),
-          files: { ...vscodeWorkspaceFiles, findManifests: () => Promise.resolve([web, api]) },
+          files: {
+            ...vscodeWorkspaceFiles,
+            findManifests: () => Promise.resolve([web, api, ...manifests]),
+          },
           http,
           run: (invocation, cwd) => {
             runs.push({ cwd, invocation });
@@ -277,7 +280,11 @@ suite('Top Marks JavaScript Package Manager extension', function () {
         );
       }
 
-      const { dispose, errors, provider, runs } = harness();
+      const { dispose, errors, provider, runs } = harness([
+        vscode.Uri.file(path.join(mono, 'package.json')).toString(),
+        member('a'),
+        member('b'),
+      ]);
 
       try {
         await provider.refresh();

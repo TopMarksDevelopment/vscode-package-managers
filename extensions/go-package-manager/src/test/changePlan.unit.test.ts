@@ -12,6 +12,8 @@ import { buildInstalledPackages } from '../extension/installedPackages';
 import type { ModuleLookup } from '../extension/installedPackages';
 import { discoverProjects } from '../extension/projects';
 import { memoryFiles } from './support/files';
+import { workspaceShareGroup } from '../../../../src/family/extension/holds';
+import { storeHolding } from '../../../../src/family/test/support/holdStorage';
 
 const SUM = 'example.test/alpha v1.0.0 h1:AAAA=\nexample.test/alpha v1.0.0/go.mod h1:BBBB=\n';
 
@@ -383,6 +385,26 @@ describe('holds', () => {
 
     assert.deepEqual(plan.steps, []);
     assertSkipped(plan, [['example.test/c', /^It is held/u]]);
+  });
+
+  it('holds, through the store, a module of the go.work that a held one shares', async () => {
+    const { packages, projects, uri } = await world();
+    const store = await storeHolding((name) => name, 'example.test/alpha', [uri('b')]);
+    const work = { name: 'go.work', uri: 'file:///go.work' };
+    const group = workspaceShareGroup(
+      projects.map((project) =>
+        [uri('b'), uri('c')].includes(project.uri) ? { ...project, workspace: work } : project,
+      ),
+    );
+    const plan = planUpdate({
+      ids: ['example.test/alpha'],
+      packages: store.mark(packages, group),
+      projectUris: [uri('c')],
+      projects,
+    });
+
+    assert.deepEqual(plan.steps, []);
+    assertSkipped(plan, [['example.test/c', /go\.work/u]]);
   });
 
   it('lets Install change a held requirement: a chosen version is an explicit choice', async () => {
