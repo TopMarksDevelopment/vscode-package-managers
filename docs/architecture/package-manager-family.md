@@ -475,30 +475,47 @@ rows can be chosen (those its own Update all would move) and what an update send
 
 - **Update selected is Update all for the chosen rows.** It sends the same message, with the same
   rules (only the lock, only within a constraint, not a pin), for fewer packages. Which rows are
-  chosen is the view's own state, checked against the list each time it is drawn, so a row that
-  leaves the list, or is held, is never sent.
+  chosen is the view's own state. A tick on a row a filter hides is kept, but only rows shown are
+  sent or counted, so "Update selected (N)" is always what a click sends; a held row is never sent.
 - **A hold is per project and package**, as the owner chose, and lives in the workspace's own
   storage (VS Code's `workspaceState`), one list per manager. It lasts across reloads, writes no
   file in the repository and is not shared with a team. A package is matched by the manager's own
   canonical name (NuGet and Composer lower-case, Python normalises, crates.io treats `-` and `_` as
   one), so writing it differently does not slip a hold.
+- **The host owns holds** (`applyHold` in `holds.ts`). A new hold is accepted only for a project of
+  the latest discovery and a package the host lists there; a release always is. The stored list is
+  read as untrusted: each entry is checked, its name put in canonical form again, and one the
+  manager's rule refuses is dropped. At most 1,000 holds are kept; when that is full, holds on a
+  project or package no longer listed make room before a new hold is refused. Until then a hold
+  outlives its package, so a package removed and added again later is held again.
 - **A held package is left out of Update all, Update selected, its row's Update and Consolidate.**
   Installing a version chosen in its details still works: that is an explicit choice. The host
-  leaves held installs out of every such plan itself (`HoldStore.without`); the view's marks are
-  only presentation. Holding needs no trust, since it only narrows what a change may touch.
+  leaves held installs out of every such plan itself; the view's marks are only presentation.
+  NuGet's Consolidate and Updates rows install through the details, so that install says which tab
+  it came from and the host leaves held projects out of it. Holding needs no trust, since it only
+  narrows what a change may touch.
 - **A hold covers what shares a write with the held project.** Members of a Cargo, uv, pub or
-  go.work workspace share one lock or build list, and projects that take versions from one NuGet
-  `Directory.Packages.props` change together, so changing one would move the held one too. Each
-  manager names the group (`ShareGroup`); an install in a group that holds the package is marked
-  held through it, and Release is offered only where the hold is the project's own. Maven, whose
-  edits can serve several declarations through a property or a parent's management, plans each
-  artifact on its own and leaves out one whose edits would still move a held declaration.
+  go.work workspace share one lock or build list, JavaScript workspace members share the lockfile
+  above them, and projects that take versions from one NuGet `Directory.Packages.props` change
+  together, so changing one would move the held one too. Each manager names the group
+  (`workspaceShareGroup`, `projectShareGroup`); an install in a group that holds the package is
+  marked held through it, and Release is offered only where the hold is the project's own. In Maven,
+  a property or a parent's management can set declarations of other projects and other artifacts:
+  the plan finds every place that sets a held declaration and leaves a move to that place out,
+  naming the held one, and the view marks each declaration that shares such a place.
+- **A tool can still move a held package.** Holding keeps a package out of the changes chosen here,
+  not out of what a tool resolves while it makes another: Go's minimal version selection can raise a
+  held module that another requirement needs, and `cargo`, `npm`, `uv`, `pub` and `composer` can
+  move a held package in the lock as they resolve. After each run the host compares held versions
+  with what it reads back and, if one moved, says which, from and to; it undoes nothing. Maven and
+  NuGet edit only the files they are asked to, so they run no such check.
 - **What it looks like.** A held row says **Held** in a badge, as text, has no tick box, and its
   Update is disabled with the hold as the row's note. The tick boxes are native checkboxes, each its
-  own Tab stop and named "Select _package_"; Select all is mixed while some are chosen; "Update
-  selected (N)" carries its count as visible text, so disabled at none it needs no tooltip. The
-  details say whether the package is held here, partly or through a shared lock, with Hold and
-  Release as real buttons.
+  own Tab stop and named "Select _package_" (Maven by `group:artifact`); Select all is mixed while
+  some are chosen; "Update selected (N)" carries its count as visible text, so disabled at none it
+  needs no tooltip. The details say whether the package is held here, partly or through a shared
+  lock, as a live status, with one button that holds it (the rest, when partly held) or releases it.
+  It keeps one key whatever it says, so focus stays on it when the view is drawn again.
 
 ## The views
 
