@@ -12,9 +12,18 @@ import {
   planUninstall,
   planUpdate,
 } from '../extension/changePlan';
-import { placesReachingHolds, planWithHolds } from '../extension/holdCheck';
+import type { HoldCheckPorts } from '../extension/holdCheck';
+import {
+  holdCheckPorts,
+  HoldCheckStopped,
+  LatestCheck,
+  MAX_MARK_PROBES,
+  placesReachingHolds,
+  planWithHolds,
+} from '../extension/holdCheck';
 import { installKey } from '../extension/placement';
 import type { RunPorts } from '../extension/changeRun';
+import type { RepositoryPoms } from '../extension/repositoryPoms';
 import { reportRun, runPlan } from '../extension/changeRun';
 import { consolidationOf } from '../extension/installedPackages';
 import type { Discovery } from '../extension/projects';
@@ -286,9 +295,23 @@ describe('changeRun: pom.xml changes on disk', () => {
         readonly unchecked: Plan;
       }
 
+      function checkPorts(
+        isHeld: HoldCheckPorts['isHeld'],
+        options: { readonly central?: RepositoryPoms; readonly keptOnly?: boolean } = {},
+      ): HoldCheckPorts {
+        return holdCheckPorts({
+          central: options.central ?? centralPoms(central.client),
+          files: new DiskFiles(workspace),
+          isHeld,
+          keptOnly: options.keptOnly ?? false,
+          settings: {},
+        });
+      }
+
       async function plan(
         held: { readonly id: string; readonly project: string },
         build: (input: PlanInput, projectUris: (...names: string[]) => string[]) => Plan,
+        wrap: (ports: HoldCheckPorts) => HoldCheckPorts = (ports) => ports,
       ): Promise<Checked> {
         const found = await discover();
         const state: PlanInput = {
@@ -303,12 +326,11 @@ describe('changeRun: pom.xml changes on disk', () => {
           projectUri === heldUri && id === held.id;
 
         return {
-          checked: await planWithHolds((input) => build(input, projectUris), state, found, {
-            discover: (files) =>
-              discoverProjects(files, { central: centralPoms(central.client), settings: {} }),
-            files: new DiskFiles(workspace),
-            isHeld,
-          }),
+          checked: await planWithHolds(
+            (input) => build(input, projectUris),
+            state,
+            wrap(checkPorts(isHeld)),
+          ),
           unchecked: build({ ...state, isHeld }, projectUris),
         };
       }
@@ -473,6 +495,123 @@ describe('changeRun: pom.xml changes on disk', () => {
         );
       });
 
+      it('keeps every POM a held declaration of unknown version is read from, a BOM module too', async () => {
+        // Not in app's lineage (app → root): root imports the workspace BOM, which sets r.version
+        // and imports a remote BOM at it that is nowhere, so g:a's version is unknown before and
+        // after an edit of r.version.
+        mkdirSync(at('wbom'));
+        writeFileSync(
+          at('wbom/pom.xml'),
+          bomPom(
+            'wbom',
+            importOf('missing-r', '${r.version}'),
+            '  <properties>\n    <r.version>1</r.version>\n  </properties>\n',
+          ).replace(
+            '</project>',
+            `  <dependencies>\n${dependency('g', 'b', '${r.version}')}  </dependencies>\n</project>`,
+          ),
+        );
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            ROOT.replace('<module>app</module>', '<module>app</module>\n    <module>wbom</module>'),
+            importOf('wbom', '1'),
+          ),
+        );
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('wbom') }),
+          ),
+          /^g:a is held in app, and its version could not be worked out\. The property r\.version .* is in a POM it is read from, so it is not made\.$/mu,
+        );
+      });
+
+      it('keeps a property a held version range is built from', async () => {
+        writeFileSync(at('pom.xml'), withProperty(ROOT, 'lo.version', '1.0'));
+        writeFileSync(
+          at('app/pom.xml'),
+          module('app', dependency('g', 'a', '[${lo.version},2.0)')),
+        );
+        writeFileSync(at('lib/pom.xml'), module('lib', dependency('g', 'b', '${lo.version}')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
+          ),
+          /property lo\.version .*g:a, which is held in app/iu,
+        );
+      });
+
+      it('keeps a property two BOMs are imported at, when the second manages a held one', async () => {
+        central.add('x:first:1', bomPom('first', dependency('g', 'c', '1.0')));
+        central.add('x:second:1', bomPom('second', dependency('g', 'a', '1.0')));
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            withImport(
+              withProperty(ROOT, 'stack.version', '1'),
+              importOf('first', '${stack.version}'),
+            ),
+            importOf('second', '${stack.version}'),
+          ),
+        );
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        writeFileSync(at('lib/pom.xml'), module('lib', dependency('g', 'b', '${stack.version}')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
+          ),
+          /property stack\.version .*g:a, which is held in app/iu,
+        );
+      });
+
+      it('keeps only the edits that together move a held one, and makes the rest', async () => {
+        // No two edits of a real POM move a held version together without one doing so alone, so
+        // the read reports app's slf4j-api as moved only when both of these edits are made.
+        const together = (ports: HoldCheckPorts): HoldCheckPorts => ({
+          ...ports,
+          discover: async (files) => {
+            const found = await ports.discover(files);
+            const [rootPom, libPom] = await Promise.all(
+              ['pom.xml', 'lib/pom.xml'].map((name) => files.readText(at(name), 1_000_000)),
+            );
+            const both =
+              (rootPom ?? '').includes('33.0.0-jre') && (libPom ?? '').includes('2.0.13');
+
+            return {
+              ...found,
+              packages: found.packages.map((entry) =>
+                entry.id === SLF4J && both
+                  ? {
+                      ...entry,
+                      installs: entry.installs.map((install) =>
+                        install.projectName === 'app' ? { ...install, version: '9' } : install,
+                      ),
+                    }
+                  : entry,
+              ),
+            };
+          },
+        });
+        const { checked, unchecked } = await plan(
+          { id: SLF4J, project: 'app' },
+          (input, at) => planUpdate(input, { ids: [SLF4J, GUAVA, LANG], projectUris: at('lib') }),
+          together,
+        );
+        const descriptions = (planned: Plan): string[] =>
+          planned.steps.flatMap((step) => step.edits.map((edit) => edit.description));
+        const kept = descriptions(checked);
+        const dropped = descriptions(unchecked).filter((edit) => !kept.includes(edit));
+        const reasons = checked.skipped.map((skip) => skip.reason).join('\n');
+
+        assert.equal(dropped.length, 2, `dropped: ${dropped.join('; ')}`);
+        assert.ok(kept.length > 0, 'the unrelated edit is still made');
+        assert.match(
+          reasons,
+          /, made together with .*, would also change org\.slf4j:slf4j-api, which is held in app, so neither is made\./u,
+        );
+      });
+
       it('still changes what reaches no held declaration, and the held one never', async () => {
         const { checked } = await plan({ id: SLF4J, project: 'app' }, (input, at) =>
           planUpdate(input, { ids: [SLF4J, GUAVA, LANG], projectUris: at('app', 'lib') }),
@@ -523,12 +662,10 @@ describe('changeRun: pom.xml changes on disk', () => {
         );
         const found = await discover();
         const [app] = found.projects.filter((project) => project.name === 'app').map((p) => p.uri);
-        const reach = await placesReachingHolds(found, {
-          discover: (files) =>
-            discoverProjects(files, { central: centralPoms(central.client), settings: {} }),
-          files: new DiskFiles(workspace),
-          isHeld: (projectUri, id) => projectUri === app && id === 'io.netty:netty-all',
-        });
+        const reach = await placesReachingHolds(
+          found,
+          checkPorts((projectUri, id) => projectUri === app && id === 'io.netty:netty-all'),
+        );
         const placeOf = (id: string): string | undefined => {
           const install = found.packages.find((entry) => entry.id === id)?.installs[0];
           return install && found.changes.versions.get(installKey(id, install))?.key;
@@ -536,6 +673,96 @@ describe('changeRun: pom.xml changes on disk', () => {
 
         assert.equal(reach.has(placeOf('io.netty:netty-codec') ?? ''), true);
         assert.equal(reach.has(placeOf('org.slf4j:slf4j-api') ?? ''), false);
+      });
+      describe('marks', () => {
+        const stackWorkspace = (): void => {
+          central.add('x:bom:1', bomPom('bom', dependency('g', 'a', '1.0')));
+          writeFileSync(
+            at('pom.xml'),
+            withImport(
+              withProperty(ROOT, 'stack.version', '1'),
+              importOf('bom', '${stack.version}'),
+            ),
+          );
+          writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+          writeFileSync(at('lib/pom.xml'), module('lib', dependency('g', 'b', '${stack.version}')));
+        };
+        const heldIn =
+          (found: Discovery, project: string, id: string): HoldCheckPorts['isHeld'] =>
+          (projectUri, held) =>
+            held === id &&
+            found.projects.some((entry) => entry.name === project && entry.uri === projectUri);
+        const placeOf = (found: Discovery, id: string): string => {
+          const install = found.packages.find((entry) => entry.id === id)?.installs[0];
+          return (install && found.changes.versions.get(installKey(id, install))?.key) ?? '';
+        };
+
+        it('ask no repository, and count a POM not read before as reaching', async () => {
+          stackWorkspace();
+          const poms = centralPoms(central.client);
+          const found = await discoverProjects(new DiskFiles(workspace), {
+            central: poms,
+            settings: {},
+          });
+          const before = central.requests.length;
+          const reach = await placesReachingHolds(
+            found,
+            checkPorts(heldIn(found, 'app', 'g:a'), { central: poms, keptOnly: true }),
+          );
+
+          assert.deepEqual(central.requests.slice(before), []);
+          assert.equal(reach.has(placeOf(found, 'g:b')), true);
+        });
+
+        it(`read for at most ${String(MAX_MARK_PROBES)} places`, async function () {
+          this.timeout(120_000);
+          const count = MAX_MARK_PROBES + 5;
+          const names = Array.from({ length: count }, (_, index) => `p${String(index)}`);
+          writeFileSync(
+            at('pom.xml'),
+            ROOT.replace(
+              '<guava.version>',
+              `${names.map((name) => `<${name}>1.0</${name}>`).join('\n    ')}\n    <guava.version>`,
+            ),
+          );
+          writeFileSync(
+            at('lib/pom.xml'),
+            module('lib', names.map((name) => dependency('g', name, `\${${name}}`)).join('')),
+          );
+          const found = await discover();
+          let reads = 0;
+
+          await placesReachingHolds(found, checkPorts(heldIn(found, 'app', SLF4J)), {
+            onRead: () => {
+              reads += 1;
+            },
+          });
+
+          // The first read is of the workspace as it is; each place after it is one more.
+          assert.equal(reads, 1 + MAX_MARK_PROBES);
+        });
+
+        it('stop when a newer run starts', async () => {
+          stackWorkspace();
+          const found = await discover();
+          const latest = new LatestCheck();
+          const older = latest.begin();
+          let reads = 0;
+          const running = placesReachingHolds(found, checkPorts(heldIn(found, 'app', 'g:a')), {
+            onRead: () => {
+              reads += 1;
+
+              if (reads === 1) {
+                latest.begin();
+              }
+            },
+            signal: older,
+          });
+
+          await assert.rejects(running, HoldCheckStopped);
+          assert.equal(older.aborted, true);
+          assert.equal(reads, 1);
+        });
       });
     });
 

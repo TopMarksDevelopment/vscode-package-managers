@@ -508,14 +508,11 @@ rows can be chosen (those its own Update all would move) and what an update send
   project's own. In Maven, an edit can reach a held declaration in more ways than can be listed (a
   property, a compound version, a parent's management, a BOM imported at a property, a BOM another
   BOM imports, a BOM that is a workspace module, a property set from another), so the host does not
-  list them: it asks the resolver. Before a change is made, each planned edit is applied in memory
-  and the workspace read again by the same model builder that reads versions for the view, remote
-  POMs from the answers it keeps until Refresh; an edit that would change any held declaration's
-  version is left out, naming the held one, and the rest are then checked together (`holdCheck.ts`).
-  It fails closed: a held declaration whose version cannot be worked out keeps every workspace POM
-  it inherits from as it is. The marks work the same way: after each read, each place a version is
-  set is given a version no POM has, and a declaration whose place would move a held one is marked
-  held through it (at most 200 places are tried; past that the plan's check still holds).
+  list them: it asks the resolver. Before a change is made, the planned edits are applied in memory
+  and the workspace read again by the same model builder that reads versions for the view; when that
+  moves a held declaration, halving finds the edits that do, alone or together, and only those are
+  left out, naming the held one. It fails closed, and the marks are found the same way, asking no
+  repository; the Maven design's Holds section has the rules (`holdCheck.ts`).
 - **A tool can still move a held package.** Holding keeps a package out of the changes chosen here,
   not out of what a tool resolves while it makes another: Go's minimal version selection can raise a
   held module that another requirement needs, and `cargo`, `npm`, `uv`, `pub` and `composer` can

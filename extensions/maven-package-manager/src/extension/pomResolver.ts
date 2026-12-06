@@ -6,6 +6,9 @@ import { relativeSegments } from './files';
 import type { LoadedPom, ParentLookup, PomResolver } from './pomModel';
 import { MAX_POM_CHARACTERS, readPom } from './pomXml';
 
+/** Why a POM read from kept answers alone is missing: it was never asked for. */
+export const KEPT_ONLY_MISS = 'It was not read before, and this check asks no repository.';
+
 /** At most this many POMs fetched from the repositories in one refresh. */
 export const MAX_REMOTE_POMS = 200;
 
@@ -24,6 +27,11 @@ export class RemotePoms {
   public constructor(
     private readonly central: RepositoryPoms,
     private readonly blocked: string | undefined,
+    /**
+     * Answer only from what was read before, asking no repository: for working out in the
+     * background what holds share, which must not send requests of its own.
+     */
+    private readonly keptOnly = false,
   ) {}
 
   public get(
@@ -72,7 +80,13 @@ export class RemotePoms {
       };
     }
 
-    const answer = await this.central.pom(groupId, artifactId, version);
+    const answer = this.keptOnly
+      ? await this.central.kept(groupId, artifactId, version)
+      : await this.central.pom(groupId, artifactId, version);
+
+    if (answer === undefined) {
+      return { reason: KEPT_ONLY_MISS };
+    }
 
     if (answer.kind === 'notFound') {
       return {

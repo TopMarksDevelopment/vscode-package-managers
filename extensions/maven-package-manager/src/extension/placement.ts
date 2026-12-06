@@ -53,17 +53,18 @@ export interface ChangeIndex {
   /** The text each workspace POM was read with, so a change can tell a file changed since. */
   readonly texts: ReadonlyMap<string, string>;
   /**
-   * Each project's workspace POMs from itself up through its parents, by location, so a hold whose
-   * version cannot be worked out can keep every POM it inherits from as it is (see `holdCheck.ts`).
+   * Each project's workspace POMs that its model, with any of its profiles, was read from: itself,
+   * its parents, each workspace BOM it imports and theirs in turn, by location. A hold whose version
+   * cannot be worked out keeps every one of them as it is (see `holdCheck.ts`).
    */
-  readonly lineages: ReadonlyMap<string, readonly string[]>;
+  readonly consulted: ReadonlyMap<string, readonly string[]>;
   readonly versions: ReadonlyMap<string, VersionTarget>;
 }
 
 export const EMPTY_CHANGES: ChangeIndex = {
   projects: new Map(),
+  consulted: new Map(),
   removals: new Map(),
-  lineages: new Map(),
   texts: new Map(),
   versions: new Map(),
 };
@@ -318,8 +319,12 @@ export function placeVersion(
 }
 
 /**
- * Every edit whose change would change this declaration's version: the properties and the entry it
- * is set by, or, for a BOM's entry, the properties the BOM is imported at.
+ * The places that set this declaration's version as written: the properties and the entry it is
+ * set by, or, for a BOM's entry, the properties the BOM is imported at. For wording only (which
+ * projects a change is confirmed as changing, see `affects`), never for holds: it can name too few,
+ * missing a declaration reached through a BOM that is a workspace module, a BOM another BOM
+ * imports, or a property set from another. Holds are checked by reading the workspace again with
+ * the edit made (`holdCheck.ts`).
  */
 export function touchedKeys(row: EffectiveDependency, context: PlacementContext): string[] {
   const setting = row.version;

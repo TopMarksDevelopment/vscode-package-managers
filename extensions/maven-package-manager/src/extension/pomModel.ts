@@ -106,6 +106,11 @@ export type EffectiveModel =
       readonly artifactId?: string;
       readonly dependencies: readonly EffectiveDependency[];
       readonly groupId?: string;
+      /**
+       * Every workspace POM the model was read from: its lineage, each workspace BOM it imports,
+       * and theirs in turn. What an edit to any other POM in the workspace does to it can be seen.
+       */
+      readonly consulted: readonly string[];
       readonly kind: 'built';
       readonly lineage: readonly PomSource[];
       readonly managed: ReadonlyMap<string, ManagedEntry>;
@@ -178,6 +183,9 @@ export class ModelBuilder {
     const missingParent = lineage.missingParent;
     const managed = new Map<string, ManagedEntry>();
     const importsToRead: { readonly dependency: PomDependency; readonly place: Place }[] = [];
+    const consulted = new Set(
+      poms.flatMap((pom) => (pom.source.kind === 'workspace' ? [pom.source.location] : [])),
+    );
 
     // Inheritance merges management by key as written, the project's first (and, within one POM,
     // the first entry of a key, seen); interpolation follows, in the project's own context (seen).
@@ -226,6 +234,10 @@ export class ModelBuilder {
     for (const { dependency, place } of importsToRead) {
       const imported = await this.importBom(dependency, place, expand, imports, commandLine);
 
+      for (const location of imported.consulted) {
+        consulted.add(location);
+      }
+
       if (imported.kind === 'refused') {
         notes.push(imported.reason);
         continue;
@@ -256,6 +268,7 @@ export class ModelBuilder {
     const version = start.document.version ?? start.document.parent?.version;
 
     return {
+      consulted: [...consulted],
       dependencies,
       kind: 'built',
       lineage: poms.map((pom) => pom.source),
@@ -327,8 +340,16 @@ export class ModelBuilder {
     imports: readonly string[],
     commandLine: CommandLine | undefined,
   ): Promise<
-    | { readonly kind: 'refused'; readonly reason: string }
-    | { readonly kind: 'read'; readonly managed: ReadonlyMap<string, ManagedEntry> }
+    | {
+        readonly consulted: readonly string[];
+        readonly kind: 'refused';
+        readonly reason: string;
+      }
+    | {
+        readonly consulted: readonly string[];
+        readonly kind: 'read';
+        readonly managed: ReadonlyMap<string, ManagedEntry>;
+      }
   > {
     const groupId = expand(dependency.groupId ?? '');
     const artifactId = expand(dependency.artifactId ?? '');
@@ -337,6 +358,7 @@ export class ModelBuilder {
 
     if (!groupId.resolved || !artifactId.resolved || !version.resolved || !dependency.version) {
       return {
+        consulted: [],
         kind: 'refused',
         reason: `The BOM ${named} is not read: its coordinates could not be worked out (${version.text || 'no version'}).`,
       };
@@ -346,6 +368,7 @@ export class ModelBuilder {
 
     if (imports.includes(coordinates)) {
       return {
+        consulted: [],
         kind: 'refused',
         reason: `The BOM ${coordinates} imports itself through ${imports.join(' → ')}, so it is read once.`,
       };
@@ -353,6 +376,7 @@ export class ModelBuilder {
 
     if (imports.length >= MAX_IMPORT_DEPTH) {
       return {
+        consulted: [],
         kind: 'refused',
         reason: `The BOM ${coordinates} is more than ${MAX_IMPORT_DEPTH} imports deep, more than are read.`,
       };
@@ -362,6 +386,7 @@ export class ModelBuilder {
 
     if ('reason' in found) {
       return {
+        consulted: [],
         kind: 'refused',
         reason: `The BOM ${coordinates} could not be read: ${found.reason}`,
       };
@@ -379,9 +404,11 @@ export class ModelBuilder {
     }
 
     const built = await model;
+    const here = found.pom.source.kind === 'workspace' ? [found.pom.source.location] : [];
 
     if (built.kind === 'refused') {
       return {
+        consulted: here,
         kind: 'refused',
         reason: `The BOM ${coordinates} could not be read: ${built.reason}`,
       };
@@ -405,7 +432,7 @@ export class ModelBuilder {
       );
     }
 
-    return { kind: 'read', managed: entries };
+    return { consulted: [...here, ...built.consulted], kind: 'read', managed: entries };
   }
 }
 

@@ -34,6 +34,14 @@ export interface DiscoveryOptions {
   readonly central: RepositoryPoms;
   /** The user's own Maven settings: whether any repository may be asked at all. */
   readonly settings: Pick<MavenSettings, 'blocked'>;
+  /**
+   * For a hold check, which reads the workspace many times over: the POMs already parsed, by
+   * location, each reused while its text is the same; and one set of remote answers for every read.
+   */
+  readonly reuse?: {
+    readonly parsed: Map<string, { readonly pom: WorkspacePom; readonly text: string }>;
+    readonly remote: RemotePoms;
+  };
 }
 
 export interface Discovery {
@@ -76,7 +84,7 @@ export async function discoverProjects(
 
   await Promise.all(
     locations.map(async (location) => {
-      const read = await readWorkspacePom(files, location);
+      const read = await readWorkspacePom(files, location, options.reuse?.parsed);
       workspace.set(location, read.pom);
 
       if (read.text !== undefined && 'document' in read.pom) {
@@ -89,7 +97,7 @@ export async function discoverProjects(
     new WorkspacePomResolver(
       files,
       workspace,
-      new RemotePoms(options.central, options.settings.blocked),
+      options.reuse?.remote ?? new RemotePoms(options.central, options.settings.blocked),
     ),
   );
   const configs = new MavenConfigs(files);
@@ -100,6 +108,7 @@ export async function discoverProjects(
     readonly row: EffectiveDependency;
   }[] = [];
   const lineages = new Map<string, readonly string[]>();
+  const consulted = new Map<string, readonly string[]>();
   const projectEdits = new Map<string, ProjectEdits>();
   const settingsNamed = new Set<string>();
   const projects = await Promise.all(
@@ -145,14 +154,21 @@ export async function discoverProjects(
       );
       projectEdits.set(location, { location, managed: model.managed });
       const rows = [...model.dependencies];
+      const read = new Set([location, ...model.consulted]);
 
       for (const profile of document.profiles) {
         const variant = await builder.build(pom, profile, commandLine);
 
         if (variant.kind === 'built') {
           rows.push(...variant.dependencies);
+
+          for (const consultedLocation of variant.consulted) {
+            read.add(consultedLocation);
+          }
         }
       }
+
+      consulted.set(location, [...read]);
 
       for (const row of rows) {
         records.push({
@@ -195,7 +211,7 @@ export async function discoverProjects(
   });
 
   return {
-    changes: { ...placed.changes, lineages, projects: projectEdits, texts },
+    changes: { ...placed.changes, consulted, projects: projectEdits, texts },
     packages: groupInstalls(placed.installs),
     projects,
     readable: readableFiles(placed.installs, projects),
@@ -281,6 +297,7 @@ function placeAll(
 async function readWorkspacePom(
   files: WorkspaceFiles,
   location: string,
+  parsed?: Map<string, { readonly pom: WorkspacePom; readonly text: string }>,
 ): Promise<{ readonly pom: WorkspacePom; readonly text?: string }> {
   // The search can follow a link out of the workspace; a POM reached that way is not read.
   if (!(await files.isReadable(location))) {
@@ -298,11 +315,23 @@ async function readWorkspacePom(
     return { pom: { location, reason: 'It could not be read.' } };
   }
 
-  const read = readPom(text);
+  const kept = parsed?.get(location);
 
-  return read.ok
-    ? { pom: { document: read.pom, source: { kind: 'workspace', location } }, text }
-    : { pom: { location, reason: read.reason } };
+  if (kept?.text === text) {
+    return 'document' in kept.pom ? { pom: kept.pom, text } : { pom: kept.pom };
+  }
+
+  const read = readPom(text);
+  const pom: WorkspacePom = read.ok
+    ? { document: read.pom, source: { kind: 'workspace', location } }
+    : { location, reason: read.reason };
+
+  // The first text read for a place is kept: the one on disk, which most reads will see again.
+  if (parsed && !parsed.has(location)) {
+    parsed.set(location, { pom, text });
+  }
+
+  return 'document' in pom ? { pom, text } : { pom };
 }
 
 /**

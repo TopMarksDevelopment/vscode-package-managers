@@ -293,6 +293,47 @@ Each file must still be the text the plan was made from. Any failure puts back e
 wrote, byte for byte. Afterwards the workspace is read again and each version compared with what was
 chosen; a difference (a `.mvn/maven.config` that overrides the property, say) is reported.
 
+## Holds
+
+A hold (see the family design) keeps a declaration out of Update all, Update selected, a row's
+Update and Consolidate. An edit can reach a held declaration in more ways than can be listed: a
+property, a compound version or a range built from one, a parent's management, a BOM imported at a
+property (or two BOMs at one), a BOM another BOM imports, a BOM that is a workspace module, a
+property set from another. So none is listed. The check (`extension/holdCheck.ts`) asks the
+resolver.
+
+**The check.** The workspace is read once as it is, then again with the planned edits made in
+memory, by the same discovery and model builder that read versions for the view. Every held
+declaration (by project, artifact, profile, type, classifier and which of those it is) is compared
+across the two reads. When nothing held moved, which is one read, the plan is made as it is. When
+something moved, halving finds the edits that move it, alone or together; only those are left out,
+each with the reason ("_edit_ would also change _artifact_, which is held in _project_", or, for
+edits that only move it together, "_edit_, made together with _other_, … so neither is made"). The
+plan is made again without them and checked again. Each POM is parsed once for the whole check, and
+the search and file reads are kept for the whole check. The check is shown in progress, and Cancel
+stops it before the next read, with nothing changed.
+
+**It fails closed.** A held declaration counts as moved when its version changes, when its version
+is lost, when it is no longer declared, or when its model comes to be read from other POMs. A held
+declaration whose version cannot be worked out (a BOM that could not be read, say) keeps, as they
+are, every workspace POM its model was read from: its own, its parents, each workspace BOM it
+imports (with or without a profile), and theirs in turn. Discovery records that set for each project
+(`ChangeIndex.consulted`), from the model builder.
+
+**Network.** A change's check may fetch a remote POM it needs, such as the BOM version an Update
+would import, since what the edit does to a held declaration cannot be known otherwise. It reads one
+set of remote answers for the whole check, and every answer kept until Refresh is reused, so a POM
+already read is not asked for again. The marks' check asks no repository: a remote POM it has no
+kept answer for reads as unknown, and a place whose change needs one counts as reaching a hold.
+
+**The marks.** After each refresh and each hold or release, in the background, each place a
+declaration's version is set is given a version no POM has (`0.0.0-hold-check`) and checked as an
+edit would be. A declaration whose place would move a held one is marked held through sharing, with
+no tick box and its Update disabled. A place in a POM a held declaration of unknown version is read
+from is marked without a read. At most 200 places are read for. Past that nothing more is marked,
+and the change's own check still keeps every held declaration as it is. A newer run stops the older
+one before its next read, and the work gives way to the extension host between reads.
+
 ## Fixtures
 
 The tests read real output where it matters and synthetic input everywhere else:
