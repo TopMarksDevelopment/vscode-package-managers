@@ -62,7 +62,7 @@ jobs:
       # `main` saves an entry under the same key, so an entry it left could decide what is in the
       # files a reviewer approves. A release is rare.
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -110,7 +110,7 @@ jobs:
       # could replace the Node.js that publishes with it. The setting stops the action turning one
       # on by itself if `package.json` comes to name a package manager.
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
