@@ -578,7 +578,8 @@ describe('Maven PackageManagerApp', () => {
         harness.document
           .querySelector('[data-key="select:com.google.guava:guava"]')
           ?.getAttribute('aria-label'),
-        'Select guava',
+        // group:artifact, since two groups can publish an artifact of one name.
+        'Select com.google.guava:guava',
       );
       click(harness, '[data-key="select:com.google.guava:guava"]');
       click(harness, '[data-key="update-selected"]');

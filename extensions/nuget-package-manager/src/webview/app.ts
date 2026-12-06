@@ -26,8 +26,8 @@ import type { TabDefinition } from '../../../../src/family/webview/chrome';
 import { button, el } from '../../../../src/family/webview/dom';
 import {
   allHeld,
-  pruneSelection,
-  renderHoldControl,
+  chooseUpdates,
+  renderDetailsHold,
   renderRowSelect,
   renderSelectionActions,
   withHoldControl,
@@ -402,7 +402,6 @@ export class PackageManagerApp {
         .filter((entry) => this.scopedInstalls(entry).some(updatable))
         .map((entry) => entry.id);
       const disabled = !this.writable || !!scope.refused;
-      this.chosenUpdates = pruneSelection(this.chosenUpdates, choosable);
       container.append(
         renderListHeading(
           formatCount(packages.length, 'update'),
@@ -581,21 +580,9 @@ export class PackageManagerApp {
       (installedPackage) => installedPackage.id.toLowerCase() === details.id.toLowerCase(),
     );
     const shown = installed ? this.scopedInstalls(installed) : [];
-    const hold =
-      installed && shown.length > 0
-        ? renderHoldControl({
-            disabled: false,
-            id: installed.id,
-            installs: shown,
-            onHold: (held) =>
-              this.host.post({
-                held,
-                id: installed.id,
-                projectUris: [...new Set(shown.map((install) => install.projectUri))],
-                type: 'setHold',
-              }),
-          })
-        : undefined;
+    const hold = installed
+      ? renderDetailsHold(installed.id, shown, (message) => this.host.post(message))
+      : undefined;
 
     return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
   }
@@ -774,14 +761,7 @@ export class PackageManagerApp {
   }
 
   private chooseUpdates(ids: readonly string[], selected: boolean): void {
-    for (const id of ids) {
-      if (selected) {
-        this.chosenUpdates.add(id);
-      } else {
-        this.chosenUpdates.delete(id);
-      }
-    }
-
+    chooseUpdates(this.chosenUpdates, ids, selected);
     this.render();
   }
 

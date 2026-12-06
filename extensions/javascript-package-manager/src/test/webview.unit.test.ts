@@ -285,6 +285,36 @@ describe('JavaScript PackageManagerApp', () => {
       });
     });
 
+    it('keeps a tick on a row a filter hides, but sends and counts only the rows shown', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [AXIOS, LODASH] }), type: 'state' });
+      const query = harness.document.querySelector<HTMLInputElement>('[data-key="query"]');
+      const typed = (text: string): void => {
+        const view = harness.document.defaultView;
+        assert.ok(query && view);
+        query.value = text;
+        query.dispatchEvent(new view.Event('input'));
+      };
+      const updateSelected = (): HTMLButtonElement =>
+        harness.document.querySelector('[data-key="update-selected"]') as HTMLButtonElement;
+
+      (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).click();
+      (harness.document.querySelector('[data-key="select:axios"]') as HTMLInputElement).click();
+      typed('axios');
+
+      assert.equal(harness.document.querySelector('[data-key="select:lodash"]'), null);
+      assert.equal(updateSelected().textContent, 'Update selected (1)');
+      updateSelected().click();
+      assert.deepEqual((harness.posted.at(-1) as { ids?: string[] }).ids, ['axios']);
+
+      typed('');
+      assert.equal(
+        (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).checked,
+        true,
+      );
+      assert.equal(updateSelected().textContent, 'Update selected (2)');
+    });
+
     it('marks a held package, gives it no tick box, disables its Update with the reason, and leaves it out of Update all', () => {
       const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
       harness.app.handleMessage({

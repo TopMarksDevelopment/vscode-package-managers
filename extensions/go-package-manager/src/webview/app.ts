@@ -19,9 +19,9 @@ import {
 import { button, el } from '../../../../src/family/webview/dom';
 import {
   allHeld,
+  chooseUpdates,
   heldReason,
-  pruneSelection,
-  renderHoldControl,
+  renderDetailsHold,
   renderRowSelect,
   renderSelectionActions,
   withHoldControl,
@@ -530,14 +530,7 @@ export class PackageManagerApp {
   }
 
   private chooseUpdates(ids: readonly string[], selected: boolean): void {
-    for (const id of ids) {
-      if (selected) {
-        this.chosenUpdates.add(id);
-      } else {
-        this.chosenUpdates.delete(id);
-      }
-    }
-
+    chooseUpdates(this.chosenUpdates, ids, selected);
     this.render();
   }
 
@@ -571,7 +564,6 @@ export class PackageManagerApp {
     const choosable = packages
       .filter((entry) => this.scopedInstalls(entry).some((install) => movable.includes(install)))
       .map((entry) => entry.id);
-    this.chosenUpdates = pruneSelection(this.chosenUpdates, choosable);
     const none = 'Update all has nothing it can move: every update here cannot be taken now.';
     const blocked = `${formatCount(staying, 'update cannot', 'updates cannot')} be taken now, so Update all leaves ${staying === 1 ? 'it' : 'them'}. The reason is on each row.`;
     const pins = `${formatCount(pinned, 'update is', 'updates are')} for a requirement pinned to a commit, which is a choice, so Update all leaves ${pinned === 1 ? 'it' : 'them'}. Use the row's own Update.`;
@@ -811,21 +803,7 @@ export class PackageManagerApp {
   private renderDetails(state: PackageManagerState, details: DetailsState): HTMLElement {
     const installed = state.packages.find((entry) => entry.id === details.id);
     const shown = installed ? this.scopedInstalls(installed) : [];
-    const hold =
-      shown.length > 0
-        ? renderHoldControl({
-            disabled: false,
-            id: details.id,
-            installs: shown,
-            onHold: (held) =>
-              this.host.post({
-                held,
-                id: details.id,
-                projectUris: [...new Set(shown.map((install) => install.projectUri))],
-                type: 'setHold',
-              }),
-          })
-        : undefined;
+    const hold = renderDetailsHold(details.id, shown, (message) => this.host.post(message));
 
     return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
   }

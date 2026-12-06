@@ -18,11 +18,11 @@ import {
 } from '../../../../src/family/webview/sourceList';
 import { button, el } from '../../../../src/family/webview/dom';
 import {
-  heldReason,
-  pruneSelection,
-  renderHoldControl,
+  chooseUpdates,
+  renderDetailsHold,
   renderRowSelect,
   renderSelectionActions,
+  withHeldBlocked,
   withHoldControl,
 } from '../../../../src/family/webview/selection';
 import { applyDetailsAnswer, applySearchAnswer } from '../../../../src/family/webview/requests';
@@ -377,21 +377,7 @@ export class PackageManagerApp {
     const change = this.change;
     const reason = titleReason(change) ?? change.reason;
     const scoped = installed ? this.scopedInstalls(installed) : [];
-    const hold =
-      scoped.length > 0
-        ? renderHoldControl({
-            disabled: false,
-            id: details.id,
-            installs: scoped,
-            onHold: (held) =>
-              this.host.post({
-                held,
-                id: details.id,
-                projectUris: [...new Set(scoped.map((install) => install.projectUri))],
-                type: 'setHold',
-              }),
-          })
-        : undefined;
+    const hold = renderDetailsHold(details.id, scoped, (message) => this.host.post(message));
     const version =
       this.version ??
       scoped.find((install) => install.updateVersion)?.updateVersion ??
@@ -465,7 +451,7 @@ export class PackageManagerApp {
           (kind !== 'consolidate' || this.needsConsolidating(entry)),
       )
       // A held install reads as one that cannot be changed, so every list action leaves it.
-      .map(withHeldBlocked);
+      .map((entry) => withHeldBlocked(entry, 'changeBlockedReason'));
     const unchecked = this.uncheckedArtifacts(state, kind);
 
     // Above the list and its empty state alike, so no tab reads as covering transitive dependencies.
@@ -545,20 +531,12 @@ export class PackageManagerApp {
           this.chosenUpdates.has(entry.id),
           (checked) => this.chooseUpdates([entry.id], checked),
           !this.change.writable,
-          entry.artifactId,
         )
       : undefined;
   }
 
   private chooseUpdates(ids: readonly string[], selected: boolean): void {
-    for (const id of ids) {
-      if (selected) {
-        this.chosenUpdates.add(id);
-      } else {
-        this.chosenUpdates.delete(id);
-      }
-    }
-
+    chooseUpdates(this.chosenUpdates, ids, selected);
     this.render();
   }
 
@@ -593,10 +571,6 @@ export class PackageManagerApp {
           .map((install) => install.projectUri),
       ),
     ];
-
-    if (kind === 'updates') {
-      this.chosenUpdates = pruneSelection(this.chosenUpdates, ids);
-    }
 
     const nothing = `${label} has nothing it can move: the reason is on each row.`;
 
@@ -874,17 +848,4 @@ function emptyMessage(
   return context.unchecked > 0
     ? 'No known vulnerabilities in the direct and managed dependencies that could be checked.'
     : 'No known vulnerabilities were reported for the direct and managed dependencies.';
-}
-
-/** A held install with the hold as its reason, so the list's actions and notes treat it as blocked. */
-function withHeldBlocked(entry: InstalledPackage): InstalledPackage {
-  return entry.installs.some((install) => install.held && !install.changeBlockedReason)
-    ? {
-        ...entry,
-        installs: entry.installs.map((install) => {
-          const reason = install.changeBlockedReason ? undefined : heldReason(install.held);
-          return reason ? { ...install, changeBlockedReason: reason } : install;
-        }),
-      }
-    : entry;
 }

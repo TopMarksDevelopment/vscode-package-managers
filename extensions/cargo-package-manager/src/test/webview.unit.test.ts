@@ -900,6 +900,7 @@ describe('Cargo PackageManagerApp', () => {
         const harness = mount();
         harness.app.handleMessage({ state: state({ packages: [lockUpdate] }), type: 'state' });
         click(harness, '[data-key="installed:log"]');
+        harness.document.querySelector<HTMLButtonElement>('[data-key="details-hold"]')?.focus();
         click(harness, '[data-key="details-hold"]');
 
         assert.deepEqual(harness.posted.at(-1), {
@@ -910,8 +911,16 @@ describe('Cargo PackageManagerApp', () => {
         });
 
         harness.app.handleMessage({ state: state({ packages: [heldLog] }), type: 'state' });
-        assert.equal(harness.document.querySelector('[data-key="details-hold"]'), null);
-        click(harness, '[data-key="details-release"]');
+        assert.equal(
+          harness.document.querySelector('[data-key="details-hold"]')?.textContent,
+          'Release',
+        );
+        // One button by one key, so the redraw after holding keeps focus on it.
+        assert.equal(
+          (harness.document.activeElement as HTMLElement | null)?.dataset.key,
+          'details-hold',
+        );
+        click(harness, '[data-key="details-hold"]');
         assert.deepEqual(harness.posted.at(-1), {
           held: false,
           id: 'log',

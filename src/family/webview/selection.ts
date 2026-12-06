@@ -88,9 +88,11 @@ export function holdState(
 }
 
 /**
- * The details' Hold and Release. Holding keeps the package out of Update all, Update selected and
- * its row's Update and Consolidate in the projects shown; installing a version chosen here still
- * works. Partly held, it offers both, and says how many projects hold it.
+ * The details' Hold control: what holding means here, as a live status, and one button that holds
+ * the package in the projects shown or releases it. One button with one key, whose name says what
+ * it does now, so focus stays on it when the view is drawn again after a click. Partly held, it
+ * holds the rest; held only through a project that shares a lock, it has nothing of its own to
+ * release and is not shown.
  */
 export function renderHoldControl(options: {
   readonly disabled: boolean;
@@ -100,7 +102,6 @@ export function renderHoldControl(options: {
 }): HTMLElement {
   const state = holdState(options.installs);
   const held = options.installs.filter((install) => install.held).length;
-  // Held only through a project that shares its lock: Release here has nothing of its own to release.
   const releasable = options.installs.some((install) => install.held === 'here');
   const shared = options.installs.some((install) => install.held === 'shared');
   const text =
@@ -112,28 +113,95 @@ export function renderHoldControl(options: {
   const sharedText = shared
     ? ' A project that shares a lock or version file with one that holds it is held with it, since changing it would move the held one too.'
     : '';
+  const release = state === 'all';
+  const label = release ? 'Release' : 'Hold';
 
   return el(
     'div',
     { className: 'hold-control' },
-    el('p', { className: 'hold-state' }, text + sharedText),
-    state === 'all'
+    el('p', { attributes: { role: 'status' }, className: 'hold-state' }, text + sharedText),
+    release && !releasable
       ? undefined
-      : button('Hold', () => options.onHold(true), {
-          attributes: { 'aria-label': `Hold ${options.id}` },
+      : button(label, () => options.onHold(!release), {
+          attributes: { 'aria-label': `${label} ${options.id}` },
           className: 'secondary',
           disabled: options.disabled,
           key: 'details-hold',
         }),
-    state === 'none' || !releasable
-      ? undefined
-      : button('Release', () => options.onHold(false), {
-          attributes: { 'aria-label': `Release ${options.id}` },
-          className: 'secondary',
-          disabled: options.disabled,
-          key: 'details-release',
-        }),
   );
+}
+
+/** What the details send to hold or release a package in the projects shown. */
+export interface SetHoldMessage {
+  readonly held: boolean;
+  readonly id: string;
+  readonly projectUris: readonly string[];
+  readonly type: 'setHold';
+}
+
+/** The details' Hold control for the installs shown, or none when the package is not installed. */
+export function renderDetailsHold(
+  id: string,
+  installs: readonly {
+    readonly held?: 'here' | 'shared' | undefined;
+    readonly projectUri: string;
+  }[],
+  post: (message: SetHoldMessage) => void,
+): HTMLElement | undefined {
+  return installs.length === 0
+    ? undefined
+    : renderHoldControl({
+        disabled: false,
+        id,
+        installs,
+        onHold: (held) =>
+          post({
+            held,
+            id,
+            projectUris: [...new Set(installs.map((install) => install.projectUri))],
+            type: 'setHold',
+          }),
+      });
+}
+
+/** Ticks or unticks rows in the view's own set of chosen updates. */
+export function chooseUpdates(
+  chosen: Set<string>,
+  ids: readonly string[],
+  selected: boolean,
+): void {
+  for (const id of ids) {
+    if (selected) {
+      chosen.add(id);
+    } else {
+      chosen.delete(id);
+    }
+  }
+}
+
+/**
+ * The package with each held install blocked, for a list only, where a manager's rows read a
+ * blocked reason (`changeBlockedReason` or `updateBlockedReason`): the row's Update is disabled and
+ * its note says why. Its details are drawn from the package as it came, so an explicit install
+ * there still works. A reason the install already has is kept.
+ */
+export function withHeldBlocked<
+  Field extends 'changeBlockedReason' | 'updateBlockedReason',
+  Entry extends {
+    readonly installs: readonly ({ readonly held?: 'here' | 'shared' | undefined } & {
+      readonly [key in Field]?: string | undefined;
+    })[];
+  },
+>(entry: Entry, field: Field): Entry {
+  return entry.installs.some((install) => install.held && !install[field])
+    ? {
+        ...entry,
+        installs: entry.installs.map((install) => {
+          const reason = install[field] ? undefined : heldReason(install.held);
+          return reason ? { ...install, [field]: reason } : install;
+        }),
+      }
+    : entry;
 }
 
 /** Whether every install a row speaks for is held, so the row has no tick box and no Update. */

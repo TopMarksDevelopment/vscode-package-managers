@@ -11,11 +11,11 @@ import type { TabDefinition } from '../../../../src/family/webview/chrome';
 import { button, el } from '../../../../src/family/webview/dom';
 import {
   allHeld,
-  heldReason,
-  pruneSelection,
-  renderHoldControl,
+  chooseUpdates,
+  renderDetailsHold,
   renderRowSelect,
   renderSelectionActions,
+  withHeldBlocked,
   withHoldControl,
 } from '../../../../src/family/webview/selection';
 import { bindDisclosure, createDisclosureState } from '../../../../src/family/webview/disclosure';
@@ -376,7 +376,7 @@ export class PackageManagerApp {
           (kind !== 'consolidate' || this.isConsolidationCandidate(entry)),
       )
       // A held install reads as one that cannot be changed, so every list action leaves it.
-      .map(withHeldBlocked);
+      .map((entry) => withHeldBlocked(entry, 'updateBlockedReason'));
     const container = el('div', {});
 
     if (state.projects.length === 0) {
@@ -396,7 +396,6 @@ export class PackageManagerApp {
         .filter((entry) => this.scopedInstalls(entry).some(updatable))
         .map((entry) => entry.id);
       const disabled = !this.writable || !!scope.refused;
-      this.chosenUpdates = pruneSelection(this.chosenUpdates, choosable);
       container.append(
         renderListHeading(
           formatCount(packages.length, 'update'),
@@ -490,14 +489,7 @@ export class PackageManagerApp {
   }
 
   private chooseUpdates(ids: readonly string[], selected: boolean): void {
-    for (const id of ids) {
-      if (selected) {
-        this.chosenUpdates.add(id);
-      } else {
-        this.chosenUpdates.delete(id);
-      }
-    }
-
+    chooseUpdates(this.chosenUpdates, ids, selected);
     this.render();
   }
 
@@ -565,21 +557,7 @@ export class PackageManagerApp {
   private renderDetails(state: PackageManagerState, details: DetailsState): HTMLElement {
     const installed = state.packages.find((entry) => entry.id === details.id);
     const shown = installed ? this.scopedInstalls(installed) : [];
-    const hold =
-      shown.length > 0
-        ? renderHoldControl({
-            disabled: false,
-            id: details.id,
-            installs: shown,
-            onHold: (held) =>
-              this.host.post({
-                held,
-                id: details.id,
-                projectUris: [...new Set(shown.map((install) => install.projectUri))],
-                type: 'setHold',
-              }),
-          })
-        : undefined;
+    const hold = renderDetailsHold(details.id, shown, (message) => this.host.post(message));
 
     return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
   }
@@ -820,17 +798,4 @@ function updatable(install: PackageInstall): boolean {
     !install.held &&
     !install.updateBlockedReason
   );
-}
-
-/** A held install with the hold as its reason, so the list's actions and notes treat it as blocked. */
-function withHeldBlocked(entry: InstalledPackage): InstalledPackage {
-  return entry.installs.some((install) => install.held && !install.updateBlockedReason)
-    ? {
-        ...entry,
-        installs: entry.installs.map((install) => {
-          const reason = install.updateBlockedReason ? undefined : heldReason(install.held);
-          return reason ? { ...install, updateBlockedReason: reason } : install;
-        }),
-      }
-    : entry;
 }

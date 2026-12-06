@@ -43,7 +43,7 @@ export type WebviewToExtensionMessage =
       readonly type: 'uninstallPackage';
     }
   | {
-      /** Holds or releases a artifact in the projects shown; never changes a project file. */
+      /** Holds or releases an artifact in the projects shown; never changes a project file. */
       readonly held: boolean;
       readonly id: string;
       readonly projectUris: readonly string[];

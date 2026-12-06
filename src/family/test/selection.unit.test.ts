@@ -4,12 +4,15 @@ import { JSDOM } from 'jsdom';
 
 import { renderPackageRow } from '../webview/packageRow';
 import {
+  chooseUpdates,
   holdState,
   pruneSelection,
+  renderDetailsHold,
   renderHoldControl,
   renderRowSelect,
   renderSelectAll,
   renderUpdateSelected,
+  withHeldBlocked,
 } from '../webview/selection';
 
 describe('choosing updates and holding packages', () => {
@@ -102,9 +105,10 @@ describe('choosing updates and holding packages', () => {
       onHold: (held) => holds.push(held),
     });
     assert.match(some.textContent ?? '', /Held in 1 of 3 projects/u);
+    // Partly held, the one button holds the rest.
     assert.deepEqual(
       [...some.querySelectorAll('button')].map((element) => element.textContent),
-      ['Hold', 'Release'],
+      ['Hold'],
     );
 
     const all = renderHoldControl({
@@ -115,9 +119,25 @@ describe('choosing updates and holding packages', () => {
     });
     assert.match(all.textContent ?? '', /^Held: left out of Update all/u);
     assert.match(all.textContent ?? '', /Installing a version chosen here still works/u);
-    all.querySelector('button')?.click();
+    // The same button, by the same key, now releases: focus stays on it across the redraw.
+    const toggle = all.querySelector<HTMLButtonElement>('button');
+    assert.equal(toggle?.textContent, 'Release');
+    assert.equal(toggle?.getAttribute('aria-label'), 'Release left-pad');
+    assert.equal(toggle?.dataset.key, free.querySelector<HTMLButtonElement>('button')?.dataset.key);
+    assert.equal(all.querySelector('.hold-state')?.getAttribute('role'), 'status');
+    toggle?.click();
 
     assert.deepEqual(holds, [true, false]);
+
+    // Held only through a project that shares its lock: nothing of its own to release here.
+    const shared = renderHoldControl({
+      disabled: false,
+      id: 'left-pad',
+      installs: [{ held: 'shared' }],
+      onHold: (held) => holds.push(held),
+    });
+    assert.equal(shared.querySelector('button'), null);
+    assert.match(shared.textContent ?? '', /shares a lock or version file/u);
   });
 
   it('marks a held row in words, and puts a tick box before the row button', () => {
@@ -161,5 +181,49 @@ describe('choosing updates and holding packages', () => {
       [],
     );
     assert.match(shared.textContent ?? '', /shares a lock or version file/u);
+  });
+
+  it('ticks and unticks chosen updates by ID', () => {
+    const chosen = new Set(['a']);
+    chooseUpdates(chosen, ['b', 'c'], true);
+    chooseUpdates(chosen, ['a', 'missing'], false);
+
+    assert.deepEqual([...chosen], ['b', 'c']);
+  });
+
+  it('sends a hold for each project shown once, and draws nothing for a package not installed', () => {
+    const posted: unknown[] = [];
+    const control = renderDetailsHold(
+      'left-pad',
+      [{ projectUri: 'a' }, { projectUri: 'a' }, { projectUri: 'b' }],
+      (message) => posted.push(message),
+    );
+    control?.querySelector('button')?.click();
+
+    assert.deepEqual(posted, [
+      { held: true, id: 'left-pad', projectUris: ['a', 'b'], type: 'setHold' },
+    ]);
+    assert.equal(
+      renderDetailsHold('left-pad', [], () => undefined),
+      undefined,
+    );
+  });
+
+  it('blocks a held install in a list by the field the manager reads, keeping a reason it has', () => {
+    const entry = {
+      id: 'x',
+      installs: [
+        { held: 'here' as const, projectUri: 'a' },
+        { held: 'shared' as const, projectUri: 'b', updateBlockedReason: 'Pinned.' },
+        { projectUri: 'c' },
+      ],
+    };
+    const blocked = withHeldBlocked(entry, 'updateBlockedReason');
+
+    assert.match(blocked.installs[0]?.updateBlockedReason ?? '', /^Held: /u);
+    assert.equal(blocked.installs[1]?.updateBlockedReason, 'Pinned.');
+    assert.equal(blocked.installs[2]?.updateBlockedReason, undefined);
+    const free = { id: 'y', installs: [{ held: undefined, projectUri: 'a' }] };
+    assert.equal(withHeldBlocked(free, 'changeBlockedReason'), free);
   });
 });
