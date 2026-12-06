@@ -33,6 +33,8 @@ export interface PlannedEdit {
   /** Phrased: "the property guava.version in pom.xml". */
   readonly description: string;
   readonly edit: PomEdit;
+  /** The place a version change sets (`VersionTarget.key`); absent for an addition or a removal. */
+  readonly key?: string;
 }
 
 /** The edits of one POM, written together; the text they were planned from, to notice a change. */
@@ -64,10 +66,12 @@ export interface PlanInput {
   readonly changes: ChangeIndex;
   readonly displayPath: (location: string) => string;
   /**
-   * Whether the artifact is held in the project. Update and Consolidate leave a held declaration
-   * as it is, and any edit that would also set one: a property or a parent's management can serve
-   * declarations of other projects and other artifacts. Install and Remove ignore holds.
+   * Edits a hold keeps as they are, by the key of the place they set, each with why: one that would
+   * change a held declaration's version, as `holdCheck.ts` finds by reading the workspace again with
+   * the edit made. Update and Consolidate leave a move to such a place out, and never move a held
+   * declaration itself (`isHeld`). Install and Remove ignore both.
    */
+  readonly blocked?: ReadonlyMap<string, string>;
   readonly isHeld?: (projectUri: string, id: string) => boolean;
   readonly packages: readonly InstalledPackage[];
   readonly projects: readonly ProjectSummary[];
@@ -121,7 +125,6 @@ function planMoves(
   parts: PlanParts = emptyParts(),
 ): Plan {
   const byTarget = new Map<string, { readonly moves: Move[]; readonly target: VersionTarget }>();
-  const held = heldTargets(input);
 
   for (const move of moves) {
     const target = input.changes.versions.get(installKey(move.id, move.install));
@@ -135,14 +138,10 @@ function planMoves(
       continue;
     }
 
-    const holding = target && held.get(target.key);
+    const blocked = target && input.blocked?.get(target.key);
 
-    if (holding) {
-      parts.skipped.push({
-        name: move.id,
-        project: move.install.projectName,
-        reason: `${capitalise(target.description)} also sets ${holding.id}, which is held in ${holding.projectName}, so it is left as it is.`,
-      });
+    if (blocked) {
+      parts.skipped.push({ name: move.id, project: move.install.projectName, reason: blocked });
       continue;
     }
 
@@ -178,7 +177,7 @@ function planMoves(
         : { dependency: target.dependency, kind: 'setVersion', value: version };
 
     parts.edits.push({
-      edit: { affects: target.affects, description: target.description, edit },
+      edit: { affects: target.affects, description: target.description, edit, key: target.key },
       location: target.location,
     });
 
@@ -195,63 +194,8 @@ function planMoves(
   return finish(input, parts, asked);
 }
 
-/**
- * Each edit that would change a held declaration, found over every declaration of the input (not
- * only those asked to move), with the first held one it changes. A declaration is changed by every
- * edit in `touchedKeys`: its own place, and also a property in a compound version or the property a
- * BOM is imported at, which no change of its own makes but another declaration's can.
- */
-function heldTargets(
-  input: PlanInput,
-): Map<string, { readonly id: string; readonly projectName: string }> {
-  const held = new Map<string, { readonly id: string; readonly projectName: string }>();
-  const isHeld = input.isHeld;
-
-  if (!isHeld) {
-    return held;
-  }
-
-  for (const entry of input.packages) {
-    for (const install of entry.installs) {
-      if (!isHeld(install.projectUri, entry.id)) {
-        continue;
-      }
-
-      for (const key of placesOf(input.changes, entry.id, install)) {
-        if (!held.has(key)) {
-          held.set(key, { id: entry.id, projectName: install.projectName });
-        }
-      }
-    }
-  }
-
-  return held;
-}
-
-/** Every edit that would change the declaration's version, its own place among them. */
-function placesOf(changes: ChangeIndex, id: string, install: PackageInstall): string[] {
-  const key = installKey(id, install);
-  const target = changes.versions.get(key);
-  return [...new Set([...(target ? [target.key] : []), ...(changes.touches.get(key) ?? [])])];
-}
-
-/**
- * What a change could write for the declaration, for marking holds: every edit that would change
- * its version (`placesOf`), which other declarations may share, or the declaration alone.
- */
-export function versionPlaceKeys(
-  changes: ChangeIndex,
-  id: string,
-  install: PackageInstall,
-): string[] {
-  const places = placesOf(changes, id, install);
-  return places.length > 0
-    ? places.map((place) => `place\u0000${place}`)
-    : [`own\u0000${install.projectUri}\u0000${id}`];
-}
-
 function ignoringHolds(input: PlanInput): PlanInput {
-  const { isHeld: _held, ...rest } = input;
+  const { blocked: _blocked, isHeld: _held, ...rest } = input;
   return rest;
 }
 

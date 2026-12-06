@@ -99,4 +99,31 @@ describe('ManagerHolds', () => {
 
     assert.deepEqual([...chosen.said, ...edits.said], []);
   });
+
+  it('marks as shared what the manager says a change of would move, beside its own holds', async () => {
+    const packages: { id: string; installs: Install[] }[] = [
+      {
+        id: 'serde',
+        installs: [
+          { projectName: 'a', projectUri: A, version: '1' },
+          { projectName: 'b', projectUri: B, version: '1' },
+          { projectName: 'solo', projectUri: SOLO, version: '1' },
+        ],
+      },
+    ];
+    const holds = new ManagerHolds(new HoldStore(memoryHoldStorage(), (name) => name), {
+      log: () => undefined,
+      packages: () => packages,
+      projects: () => [{ uri: A }, { uri: B }, { uri: SOLO }],
+      sharedBy: (_id, install) => install.projectUri === B,
+      showError: () => undefined,
+      showWarning: () => undefined,
+    });
+    await holds.set({ held: true, id: 'serde', projectUris: [A] });
+
+    assert.deepEqual(
+      holds.marked()[0]?.installs.map((install) => install.held ?? false),
+      ['here', 'shared', false],
+    );
+  });
 });

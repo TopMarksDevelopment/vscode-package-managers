@@ -11,8 +11,9 @@ import {
   planInstall,
   planUninstall,
   planUpdate,
-  versionPlaceKeys,
 } from '../extension/changePlan';
+import { placesReachingHolds, planWithHolds } from '../extension/holdCheck';
+import { installKey } from '../extension/placement';
 import type { RunPorts } from '../extension/changeRun';
 import { reportRun, runPlan } from '../extension/changeRun';
 import { consolidationOf } from '../extension/installedPackages';
@@ -21,7 +22,6 @@ import { discoverProjects } from '../extension/projects';
 import type { InstalledPackage, PackageInstall } from '../shared/model';
 import { DiskFiles, FakeCentral } from './support/files';
 import { linkOrSkip } from '../../../../src/family/test/support/links';
-import { storeHolding } from '../../../../src/family/test/support/holdStorage';
 
 const HEAD =
   '<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>';
@@ -259,7 +259,7 @@ describe('changeRun: pom.xml changes on disk', () => {
       const GUAVA = 'com.google.guava:guava';
       const LANG = 'org.apache.commons:commons-lang3';
       const SLF4J = 'org.slf4j:slf4j-api';
-      const withUpdates = (packages: readonly InstalledPackage[]): InstalledPackage[] =>
+      const updated = (packages: readonly InstalledPackage[]): InstalledPackage[] =>
         packages.map((entry) => ({
           ...entry,
           installs: entry.installs.map((install) => ({
@@ -268,99 +268,81 @@ describe('changeRun: pom.xml changes on disk', () => {
               entry.id === GUAVA ? '33.0.0-jre' : entry.id === LANG ? '3.14.0' : '2.0.13',
           })),
         }));
+      const bomPom = (artifactId: string, managed: string, extra = ''): string =>
+        `${HEAD}\n  <groupId>x</groupId>\n  <artifactId>${artifactId}</artifactId>\n  <version>1</version>\n  <packaging>pom</packaging>\n${extra}  <dependencyManagement>\n    <dependencies>\n${managed}    </dependencies>\n  </dependencyManagement>\n</project>\n`;
+      const importOf = (artifactId: string, version: string): string =>
+        `      <dependency>\n        <groupId>x</groupId>\n        <artifactId>${artifactId}</artifactId>\n        <version>${version}</version>\n        <type>pom</type>\n        <scope>import</scope>\n      </dependency>\n`;
+      const withProperty = (text: string, name: string, value: string): string =>
+        text.replace('<guava.version>', `<${name}>${value}</${name}>\n    <guava.version>`);
+      const withImport = (text: string, entry: string): string =>
+        text.replace(
+          '    </dependencies>\n  </dependencyManagement>',
+          `${entry}    </dependencies>\n  </dependencyManagement>`,
+        );
 
-      async function heldIn(
-        project: string,
-        id: string,
-      ): Promise<PlanInput & { readonly all: string[] }> {
-        const state = await input(withUpdates);
-        const [held] = uris(state, project);
+      interface Checked {
+        readonly checked: Plan;
+        /** The same plan with only the held declaration's own move left out: no check. */
+        readonly unchecked: Plan;
+      }
+
+      async function plan(
+        held: { readonly id: string; readonly project: string },
+        build: (input: PlanInput, projectUris: (...names: string[]) => string[]) => Plan,
+      ): Promise<Checked> {
+        const found = await discover();
+        const state: PlanInput = {
+          changes: found.changes,
+          displayPath: (location) => new DiskFiles(workspace).displayPath(location),
+          packages: updated(found.packages),
+          projects: found.projects,
+        };
+        const projectUris = (...names: string[]): string[] => uris(state, ...names);
+        const [heldUri] = projectUris(held.project);
+        const isHeld = (projectUri: string, id: string): boolean =>
+          projectUri === heldUri && id === held.id;
 
         return {
-          ...state,
-          all: state.projects.map((entry) => entry.uri),
-          isHeld: (projectUri, name) => projectUri === held && name === id,
+          checked: await planWithHolds((input) => build(input, projectUris), state, found, {
+            discover: (files) =>
+              discoverProjects(files, { central: centralPoms(central.client), settings: {} }),
+            files: new DiskFiles(workspace),
+            isHeld,
+          }),
+          unchecked: build({ ...state, isHeld }, projectUris),
         };
       }
 
-      it('leaves a property alone when it also sets a held declaration in another project', async () => {
-        const state = await heldIn('app', GUAVA);
-        const plan = planUpdate(state, { ids: [GUAVA], projectUris: uris(state, 'lib') });
+      function assertHeldBack({ checked, unchecked }: Checked, heldIn: RegExp): void {
+        assert.ok(unchecked.steps.length > 0, 'without the check, the edit would be made');
+        assert.deepEqual(checked.steps, []);
+        assert.match(checked.skipped.map((skip) => skip.reason).join('\n'), heldIn);
+      }
 
-        assert.deepEqual(plan.steps, []);
-        assert.deepEqual(plan.expectations, []);
-        assert.match(
-          plan.skipped[0]?.reason ?? '',
-          /property guava\.version .*also sets com\.google\.guava:guava, which is held in app/u,
-        );
-        assert.equal(plan.skipped[0]?.project, 'lib');
-      });
-
-      it('leaves the held declaration out of Update all and Consolidate, saying so', async () => {
-        const state = await heldIn('app', GUAVA);
-
-        for (const plan of [
-          planUpdate(state, { ids: [GUAVA], projectUris: state.all }),
-          planConsolidate(state, { ids: [GUAVA], projectUris: state.all }),
-        ]) {
-          assert.deepEqual(plan.steps, []);
-        }
-
-        assert.deepEqual(
-          planUpdate(state, { ids: [GUAVA], projectUris: state.all })
-            .skipped.map(
-              (skip) =>
-                `${skip.project ?? ''}: ${skip.reason.startsWith('It is held') ? 'held' : 'shares'}`,
-            )
-            .sort(),
-          ['app: held', 'lib: shares'],
+      it('keeps a property a held declaration uses in another module', async () => {
+        assertHeldBack(
+          await plan({ id: GUAVA, project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: [GUAVA], projectUris: at('lib') }),
+          ),
+          /property guava\.version .*would also change com\.google\.guava:guava, which is held in app/u,
         );
       });
 
-      it("leaves a parent's management alone when it also sets a held declaration", async () => {
+      it("keeps a parent's management a held declaration inherits", async () => {
         writeFileSync(
           at('app/pom.xml'),
           module('app', dependency('org.apache.commons', 'commons-lang3')),
         );
-        const state = await heldIn('app', LANG);
-        const plan = planUpdate(state, { ids: [LANG], projectUris: uris(state, 'lib') });
-
-        assert.deepEqual(plan.steps, []);
-        assert.match(plan.skipped[0]?.reason ?? '', /which is held in app/u);
-
-        const released = planUpdate(
-          { ...state, isHeld: () => false },
-          {
-            ids: [LANG],
-            projectUris: uris(state, 'lib'),
-          },
-        );
-
-        assert.deepEqual(
-          released.steps.map((step) => step.displayPath),
-          ['pom.xml'],
-        );
-      });
-
-      it('still updates a declaration of the same artifact that sets its own version', async () => {
-        const state = await heldIn('app', SLF4J);
-        const plan = planUpdate(state, { ids: [SLF4J], projectUris: state.all });
-
-        assert.deepEqual(
-          plan.steps.map((step) => step.displayPath),
-          ['lib/pom.xml'],
-        );
-        assert.ok(plan.expectations.every((expectation) => expectation.projectName === 'lib'));
-      });
-
-      it('leaves a property alone that a held compound version is built from', async () => {
-        writeFileSync(
-          at('pom.xml'),
-          ROOT.replace(
-            '<guava.version>',
-            '<netty.version>4.1.100</netty.version>\n    <guava.version>',
+        assertHeldBack(
+          await plan({ id: LANG, project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: [LANG], projectUris: at('lib') }),
           ),
+          /which is held in app/u,
         );
+      });
+
+      it('keeps a property a held compound version is built from', async () => {
+        writeFileSync(at('pom.xml'), withProperty(ROOT, 'netty.version', '4.1.100'));
         writeFileSync(
           at('app/pom.xml'),
           module('app', dependency('io.netty', 'netty-all', '${netty.version}.Final')),
@@ -369,92 +351,164 @@ describe('changeRun: pom.xml changes on disk', () => {
           at('lib/pom.xml'),
           module('lib', dependency('io.netty', 'netty-codec', '${netty.version}')),
         );
-        const state = await heldIn('app', 'io.netty:netty-all');
-        const request = { ids: ['io.netty:netty-codec'], projectUris: uris(state, 'lib') };
-        const plan = planUpdate(state, request);
-
-        assert.deepEqual(plan.steps, []);
-        assert.match(
-          plan.skipped[0]?.reason ?? '',
-          /property netty\.version .*also sets io\.netty:netty-all, which is held in app/u,
-        );
-        assert.deepEqual(
-          planUpdate({ ...state, isHeld: () => false }, request).steps.map(
-            (step) => step.displayPath,
+        assertHeldBack(
+          await plan({ id: 'io.netty:netty-all', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['io.netty:netty-codec'], projectUris: at('lib') }),
           ),
-          ['pom.xml'],
+          /property netty\.version .*io\.netty:netty-all, which is held in app/u,
         );
       });
 
-      it('leaves a property alone that a BOM is imported at, when the BOM sets a held one', async () => {
-        central.add(
-          'x:bom:1',
-          `${HEAD}\n  <groupId>x</groupId>\n  <artifactId>bom</artifactId>\n  <version>1</version>\n  <packaging>pom</packaging>\n  <dependencyManagement>\n  <dependencies>\n${dependency('g', 'a', '1.0')}  </dependencies>\n  </dependencyManagement>\n</project>\n`,
-        );
+      it('keeps a property a BOM is imported at, when the BOM manages a held one', async () => {
+        central.add('x:bom:1', bomPom('bom', dependency('g', 'a', '1.0')));
         writeFileSync(
           at('pom.xml'),
-          ROOT.replace(
-            '<guava.version>',
-            '<stack.version>1</stack.version>\n    <guava.version>',
-          ).replace(
-            '    </dependencies>\n  </dependencyManagement>',
-            '      <dependency>\n        <groupId>x</groupId>\n        <artifactId>bom</artifactId>\n        <version>${stack.version}</version>\n        <type>pom</type>\n        <scope>import</scope>\n      </dependency>\n    </dependencies>\n  </dependencyManagement>',
+          withImport(withProperty(ROOT, 'stack.version', '1'), importOf('bom', '${stack.version}')),
+        );
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        writeFileSync(at('lib/pom.xml'), module('lib', dependency('g', 'b', '${stack.version}')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
+          ),
+          /property stack\.version .*g:a, which is held in app/u,
+        );
+      });
+
+      it('keeps a property an outer BOM is imported at, when a BOM it imports manages a held one', async () => {
+        central.add('x:inner:1', bomPom('inner', dependency('g', 'a', '1.0')));
+        central.add('x:outer:1', bomPom('outer', importOf('inner', '1')));
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            withProperty(ROOT, 'stack.version', '1'),
+            importOf('outer', '${stack.version}'),
           ),
         );
         writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
         writeFileSync(at('lib/pom.xml'), module('lib', dependency('g', 'b', '${stack.version}')));
-        const state = await heldIn('app', 'g:a');
-        const request = { ids: ['g:b'], projectUris: uris(state, 'lib') };
-        const plan = planUpdate(state, request);
-
-        assert.equal(planUpdate({ ...state, isHeld: () => false }, request).steps.length, 1);
-        assert.deepEqual(plan.steps, []);
-        assert.match(
-          plan.skipped[0]?.reason ?? '',
-          /property stack\.version .*g:a, which is held in app/u,
-        );
-        // The shared edit names the project the BOM's version reaches, too.
-        assert.deepEqual(
-          state.packages
-            .find((entry) => entry.id === 'g:b')
-            ?.installs.flatMap((install) => install.sharedWith ?? []),
-          ['app'],
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('lib') }),
+          ),
+          /g:a, which is held in app/u,
         );
       });
 
-      it('leaves a property alone that is set two parents up, when it sets a held one', async () => {
-        writeFileSync(at('pom.xml'), ROOT.replace('<module>app</module>', '<module>mid</module>'));
-        mkdirSync(at('mid/app'), { recursive: true });
+      it('keeps what a BOM that is a workspace module manages for a held one', async () => {
+        mkdirSync(at('bom'));
+        writeFileSync(
+          at('bom/pom.xml'),
+          bomPom(
+            'bom',
+            dependency('g', 'a', '${line.version}'),
+            '  <properties>\n    <line.version>1.0</line.version>\n  </properties>\n',
+          ).replace(
+            '</project>',
+            `  <dependencies>\n${dependency('g', 'b', '${line.version}')}  </dependencies>\n</project>`,
+          ),
+        );
+        writeFileSync(
+          at('pom.xml'),
+          withImport(
+            ROOT.replace('<module>app</module>', '<module>app</module>\n    <module>bom</module>'),
+            importOf('bom', '1'),
+          ),
+        );
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:b'], projectUris: at('bom') }),
+          ),
+          /property line\.version .*g:a, which is held in app/u,
+        );
+      });
+
+      it('keeps a property another property in a parent is built from', async () => {
+        writeFileSync(
+          at('pom.xml'),
+          withProperty(ROOT, 'a', '${b}')
+            .replace('<module>app</module>\n    ', '')
+            .replace('<module>lib</module>', '<module>mid</module>'),
+        );
+        mkdirSync(at('mid'));
         writeFileSync(
           at('mid/pom.xml'),
           module('mid', '').replace(
             '<dependencies>\n  </dependencies>',
-            '<packaging>pom</packaging>\n  <modules>\n    <module>app</module>\n  </modules>',
+            '<packaging>pom</packaging>\n  <modules>\n    <module>app</module>\n    <module>lib</module>\n  </modules>\n  <properties>\n    <b>1.0</b>\n  </properties>',
           ),
         );
-        writeFileSync(
-          at('mid/app/pom.xml'),
-          APP.replace('<artifactId>root</artifactId>', '<artifactId>mid</artifactId>'),
-        );
+        for (const [name, written] of [
+          ['app', dependency('g', 'x', '${a}')],
+          ['lib', dependency('g', 'y', '${b}')],
+        ] as const) {
+          mkdirSync(at(`mid/${name}`));
+          writeFileSync(
+            at(`mid/${name}/pom.xml`),
+            module(name, written).replace(
+              '<artifactId>root</artifactId>',
+              '<artifactId>mid</artifactId>',
+            ),
+          );
+        }
         rmSync(at('app'), { force: true, recursive: true });
-        const state = await heldIn('app', GUAVA);
-        const request = { ids: [GUAVA], projectUris: uris(state, 'lib') };
-        const plan = planUpdate(state, request);
-
-        assert.ok(uris(state, 'app').length === 1, 'app is found under mid');
-        assert.equal(planUpdate({ ...state, isHeld: () => false }, request).steps.length, 1);
-        assert.deepEqual(plan.steps, []);
-        assert.match(plan.skipped[0]?.reason ?? '', /held in app/u);
+        rmSync(at('lib'), { force: true, recursive: true });
+        assertHeldBack(
+          await plan({ id: 'g:x', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: ['g:y'], projectUris: at('lib') }),
+          ),
+          /property b .*g:x, which is held in app/u,
+        );
       });
 
-      it('marks every declaration a held one shares an edit with as held through it', async () => {
-        writeFileSync(
-          at('pom.xml'),
-          ROOT.replace(
-            '<guava.version>',
-            '<netty.version>4.1.100</netty.version>\n    <guava.version>',
+      it('keeps every POM a held declaration of unknown version inherits from', async () => {
+        writeFileSync(at('pom.xml'), withImport(ROOT, importOf('missing-bom', '1')));
+        writeFileSync(at('app/pom.xml'), module('app', dependency('g', 'a')));
+        assertHeldBack(
+          await plan({ id: 'g:a', project: 'app' }, (input, at) =>
+            planUpdate(input, { ids: [GUAVA], projectUris: at('lib') }),
+          ),
+          /g:a is held in app, and its version could not be worked out/u,
+        );
+      });
+
+      it('still changes what reaches no held declaration, and the held one never', async () => {
+        const { checked } = await plan({ id: SLF4J, project: 'app' }, (input, at) =>
+          planUpdate(input, { ids: [SLF4J, GUAVA, LANG], projectUris: at('app', 'lib') }),
+        );
+
+        assert.deepEqual(
+          checked.steps.map((step) => step.displayPath),
+          ['lib/pom.xml', 'pom.xml'],
+        );
+        assert.ok(
+          checked.expectations.every(
+            (expectation) => !(expectation.projectName === 'app' && expectation.id === SLF4J),
           ),
         );
+        assert.match(
+          checked.skipped.find((skip) => skip.project === 'app')?.reason ?? '',
+          /^It is held/u,
+        );
+      });
+
+      it('lets Install set a held declaration, which is an explicit choice', async () => {
+        const { checked } = await plan({ id: SLF4J, project: 'app' }, (input, at) =>
+          planInstall(
+            { ...input, blocked: new Map([['anything', 'held']]) },
+            { id: SLF4J, projectUris: at('app'), version: '2.0.13' },
+          ),
+        );
+
+        assert.deepEqual(
+          checked.steps.map((step) => step.displayPath),
+          ['app/pom.xml'],
+        );
+      });
+
+      it('marks as held through sharing what a change of would move a held declaration', async () => {
+        writeFileSync(at('pom.xml'), withProperty(ROOT, 'netty.version', '4.1.100'));
         writeFileSync(
           at('app/pom.xml'),
           module('app', dependency('io.netty', 'netty-all', '${netty.version}.Final')),
@@ -467,31 +521,21 @@ describe('changeRun: pom.xml changes on disk', () => {
               dependency('org.slf4j', 'slf4j-api', '2.0.9'),
           ),
         );
-        const state = await input();
-        const store = await storeHolding((name) => name, 'io.netty:netty-all', uris(state, 'app'));
-        const marked = store.markBy(state.packages, (id, install) =>
-          versionPlaceKeys(state.changes, id, install),
-        );
-        const held = (id: string) =>
-          marked.find((entry) => entry.id === id)?.installs.map((install) => install.held ?? false);
-
-        assert.deepEqual(held('io.netty:netty-all'), ['here']);
-        assert.deepEqual(held('io.netty:netty-codec'), ['shared']);
-        assert.deepEqual(held('org.slf4j:slf4j-api'), [false]);
-      });
-
-      it('lets Install set a held declaration: it is an explicit choice', async () => {
-        const state = await heldIn('app', SLF4J);
-        const plan = planInstall(state, {
-          id: SLF4J,
-          projectUris: uris(state, 'app'),
-          version: '2.0.13',
+        const found = await discover();
+        const [app] = found.projects.filter((project) => project.name === 'app').map((p) => p.uri);
+        const reach = await placesReachingHolds(found, {
+          discover: (files) =>
+            discoverProjects(files, { central: centralPoms(central.client), settings: {} }),
+          files: new DiskFiles(workspace),
+          isHeld: (projectUri, id) => projectUri === app && id === 'io.netty:netty-all',
         });
+        const placeOf = (id: string): string | undefined => {
+          const install = found.packages.find((entry) => entry.id === id)?.installs[0];
+          return install && found.changes.versions.get(installKey(id, install))?.key;
+        };
 
-        assert.deepEqual(
-          plan.steps.map((step) => step.displayPath),
-          ['app/pom.xml'],
-        );
+        assert.equal(reach.has(placeOf('io.netty:netty-codec') ?? ''), true);
+        assert.equal(reach.has(placeOf('org.slf4j:slf4j-api') ?? ''), false);
       });
     });
 

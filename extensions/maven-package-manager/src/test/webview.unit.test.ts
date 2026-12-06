@@ -570,6 +570,40 @@ describe('Maven PackageManagerApp', () => {
       });
     });
 
+    it('marks an artifact held through a shared version setting, with no tick box, a disabled Update and no Release', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      const shared = {
+        ...GUAVA,
+        installs: GUAVA.installs.map((install) => ({ ...install, held: 'shared' as const })),
+      };
+      harness.app.handleMessage({
+        state: state({ packages: [shared, LOG4J, INTERNAL, ZETA] }),
+        type: 'state',
+      });
+
+      assert.equal(
+        harness.document.querySelector('[data-key="select:com.google.guava:guava"]'),
+        null,
+      );
+      assert.equal(
+        harness.document.querySelector('[data-key="updates:com.google.guava:guava"] .badge.held')
+          ?.textContent,
+        'Held',
+      );
+      assert.match(
+        harness.document.body.textContent ?? '',
+        /Held: it shares a version setting with a held one/u,
+      );
+
+      click(harness, '[data-key="updates:com.google.guava:guava"]');
+      // Held only through sharing: nothing of its own to release here.
+      assert.equal(harness.document.querySelector('[data-key="details-hold"]'), null);
+      assert.match(
+        harness.document.body.textContent ?? '',
+        /shares a version setting with a held one/u,
+      );
+    });
+
     it('sends the chosen artifacts with Update selected, and marks and skips a held one', () => {
       const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
       harness.app.handleMessage({ state: checked(), type: 'state' });

@@ -53,19 +53,18 @@ export interface ChangeIndex {
   /** The text each workspace POM was read with, so a change can tell a file changed since. */
   readonly texts: ReadonlyMap<string, string>;
   /**
-   * Every edit that would change each declaration's version (`touchedKeys`), by `installKey`, which
-   * can be more than the one its own change makes (a compound version, a BOM imported at a
-   * property's version), so a hold is seen through each of them.
+   * Each project's workspace POMs from itself up through its parents, by location, so a hold whose
+   * version cannot be worked out can keep every POM it inherits from as it is (see `holdCheck.ts`).
    */
-  readonly touches: ReadonlyMap<string, readonly string[]>;
+  readonly lineages: ReadonlyMap<string, readonly string[]>;
   readonly versions: ReadonlyMap<string, VersionTarget>;
 }
 
 export const EMPTY_CHANGES: ChangeIndex = {
   projects: new Map(),
   removals: new Map(),
+  lineages: new Map(),
   texts: new Map(),
-  touches: new Map(),
   versions: new Map(),
 };
 
