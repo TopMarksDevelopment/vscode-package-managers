@@ -202,6 +202,26 @@ describe('HoldStore', () => {
     assert.equal(store.isHeld('file:///x', 'Polly'), false);
   });
 
+  it('drops a stored name the manager’s rule refuses, and refuses to hold one, without throwing', async () => {
+    const strict = (name: string): string => {
+      if (name.includes('!')) {
+        throw new Error(`${name} is not a valid package name.`);
+      }
+      return name.toLowerCase();
+    };
+    const store = new HoldStore(
+      memory([
+        [WEB, 'bad!'],
+        [WEB, 'Good'],
+      ]),
+      strict,
+    );
+
+    assert.equal(store.isHeld(WEB, 'good'), true);
+    assert.deepEqual(store.mark([installed('Good', WEB)])[0]?.installs[0]?.held, 'here');
+    assert.equal(await store.set([WEB], 'worse!', true), 'That package cannot be held.');
+  });
+
   it('at the limit, drops holds on projects or packages that are gone before refusing', async () => {
     const full = Array.from({ length: MAX_HOLDS }, (_, index) => [WEB, `p${index}`]);
     const storage = memory(full);

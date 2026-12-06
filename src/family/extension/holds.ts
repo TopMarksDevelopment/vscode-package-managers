@@ -89,6 +89,15 @@ export class HoldStore {
     public readonly canonical: (name: string) => string,
   ) {}
 
+  /** The canonical name, or none for a name the manager's rule refuses (Python's throws). */
+  private canonicalOrUndefined(name: string): string | undefined {
+    try {
+      return this.canonical(name);
+    } catch {
+      return undefined;
+    }
+  }
+
   public isHeld(projectUri: string, name: string): boolean {
     const key = holdKey(projectUri, this.canonical(name));
     return this.read().some((hold) => holdKey(hold[0], hold[1]) === key);
@@ -106,8 +115,12 @@ export class HoldStore {
     held: boolean,
     stale: (projectUri: string, canonicalName: string) => boolean = () => false,
   ): Promise<string | undefined> {
-    const packageName = this.canonical(name);
+    const packageName = this.canonicalOrUndefined(name);
     const uris = [...new Set(projectUris)];
+
+    if (packageName === undefined) {
+      return 'That package cannot be held.';
+    }
 
     if (
       held &&
@@ -231,10 +244,16 @@ export class HoldStore {
         return [];
       }
 
-      const hold: Hold = [entry[0], this.canonical(entry[1])];
+      const name = this.canonicalOrUndefined(entry[1]);
+
+      if (name === undefined || !validPart(name, MAX_NAME)) {
+        return [];
+      }
+
+      const hold: Hold = [entry[0], name];
       const key = holdKey(hold[0], hold[1]);
 
-      if (!validPart(hold[1], MAX_NAME) || seen.has(key)) {
+      if (seen.has(key)) {
         return [];
       }
 
