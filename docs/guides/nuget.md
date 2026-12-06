@@ -100,7 +100,8 @@ result is not exactly the intended change, nothing is written.
   it is declared. Uninstalling removes the `PackageReference` and leaves the shared `PackageVersion`
   in place.
 - When a shared file also changes the version used by projects you did not select, the extension
-  lists them and asks you to confirm. It always asks before uninstalling.
+  lists them and asks you to confirm. It also asks before a change that reaches more than one
+  project, directly or through a shared `Directory.Packages.props`, and always before uninstalling.
 - A package that requires licence acceptance asks once. The extension remembers the licence you
   accepted and asks again only when a later version's licence expression or URL differs, showing the
   one you accepted. A licence file embedded in the package cannot be compared without downloading
