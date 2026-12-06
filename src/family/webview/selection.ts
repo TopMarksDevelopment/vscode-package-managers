@@ -111,7 +111,7 @@ export function renderHoldControl(options: {
         ? 'Held: left out of Update all, Update selected, Update and Consolidate. Installing a version chosen here still works.'
         : `Held in ${String(held)} of ${formatCount(options.installs.length, 'project')}: left out of bulk updates there.`;
   const sharedText = shared
-    ? ' A project that shares a lock or version file with one that holds it is held with it, since changing it would move the held one too.'
+    ? ' Where it shares a version setting with a held one (a lock, a version file, a property), it is held with it, since changing it would move the held one too.'
     : '';
   const release = state === 'all';
   const label = release ? 'Release' : 'Hold';
@@ -248,7 +248,7 @@ export function heldReason(held: 'here' | 'shared' | undefined): string | undefi
   return held === 'here'
     ? 'Held: Update all, Update selected, Update and Consolidate leave it. Release it in its details to change it.'
     : held === 'shared'
-      ? 'Held with a project that shares its lock or version file, so changing it would move the held one too.'
+      ? 'Held: it shares a version setting with a held one (a lock, a version file, a property), so changing it would move the held one too.'
       : undefined;
 }
 

@@ -505,13 +505,17 @@ rows can be chosen (those its own Update all would move) and what an update send
   `Directory.Packages.props` change together, so changing one would move the held one too. Each
   manager names the group (`workspaceShareGroup`, `projectShareGroup`); an install in a group that
   holds the package is marked held through it, and Release is offered only where the hold is the
-  project's own. In Maven, a property or a parent's management can set declarations of other
-  projects and other artifacts. The change index keeps, for each declaration, every edit that would
-  change its version: its own place, the properties of a compound version
-  (`${netty.version}.Final`), and, for a BOM's entry, the properties the BOM is imported at. The
-  plan leaves out a move to any edit that would change a held declaration, naming the held one; the
-  view marks each declaration that shares such an edit, and a shared edit's confirmation names every
-  project it reaches, BOM imports included.
+  project's own. In Maven, an edit can reach a held declaration in more ways than can be listed (a
+  property, a compound version, a parent's management, a BOM imported at a property, a BOM another
+  BOM imports, a BOM that is a workspace module, a property set from another), so the host does not
+  list them: it asks the resolver. Before a change is made, each planned edit is applied in memory
+  and the workspace read again by the same model builder that reads versions for the view, remote
+  POMs from the answers it keeps until Refresh; an edit that would change any held declaration's
+  version is left out, naming the held one, and the rest are then checked together (`holdCheck.ts`).
+  It fails closed: a held declaration whose version cannot be worked out keeps every workspace POM
+  it inherits from as it is. The marks work the same way: after each read, each place a version is
+  set is given a version no POM has, and a declaration whose place would move a held one is marked
+  held through it (at most 200 places are tried; past that the plan's check still holds).
 - **A tool can still move a held package.** Holding keeps a package out of the changes chosen here,
   not out of what a tool resolves while it makes another: Go's minimal version selection can raise a
   held module that another requirement needs, and `cargo`, `npm`, `uv`, `pub` and `composer` can

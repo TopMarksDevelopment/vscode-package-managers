@@ -706,7 +706,7 @@ describe('changes, once they can be made', () => {
     assert.equal(harness.document.querySelector('[data-key="select:gamma"]'), null);
     assert.match(
       harness.document.body.textContent ?? '',
-      /Held with a project that shares its lock or version file/u,
+      /Held: it shares a version setting with a held one/u,
     );
     click(harness, '[data-key="update-all"]');
     assert.deepEqual(harness.posted.at(-1), {

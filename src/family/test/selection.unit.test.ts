@@ -137,7 +137,7 @@ describe('choosing updates and holding packages', () => {
       onHold: (held) => holds.push(held),
     });
     assert.equal(shared.querySelector('button'), null);
-    assert.match(shared.textContent ?? '', /shares a lock or version file/u);
+    assert.match(shared.textContent ?? '', /shares a version setting with a held one/u);
   });
 
   it('marks a held row in words, and puts a tick box before the row button', () => {
@@ -180,7 +180,7 @@ describe('choosing updates and holding packages', () => {
       [...shared.querySelectorAll('button')].map((element) => element.textContent),
       [],
     );
-    assert.match(shared.textContent ?? '', /shares a lock or version file/u);
+    assert.match(shared.textContent ?? '', /shares a version setting with a held one/u);
   });
 
   it('ticks and unticks chosen updates by ID', () => {
