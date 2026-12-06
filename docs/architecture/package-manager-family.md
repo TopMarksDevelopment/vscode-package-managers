@@ -194,7 +194,8 @@ The extension host side, in `src/family/extension/`:
   chooses its patterns.
 - `links.ts`: a link is kept only if it is `http:` or `https:`.
 - `holds.ts`: the hold store over the workspace's storage, and the rule that a hold covers its share
-  group ([Choosing updates and holding packages](#choosing-updates-and-holding-packages)).
+  group ([Choosing updates and holding packages](#choosing-updates-and-holding-packages)), and
+  `hostHolds.ts`, each host's one way to use them.
 - `knownProjects.ts`: a change from the webview names projects by URI, and runs only if every one is
   a project the host's latest discovery found; one it does not know refuses the whole change.
 - `concurrency.ts`, `coalescedPoster.ts`, `steppedRun.ts`, `userInteraction.ts` and
@@ -482,33 +483,43 @@ rows can be chosen (those its own Update all would move) and what an update send
   file in the repository and is not shared with a team. A package is matched by the manager's own
   canonical name (NuGet and Composer lower-case, Python normalises, crates.io treats `-` and `_` as
   one), so writing it differently does not slip a hold.
-- **The host owns holds** (`applyHold` in `holds.ts`). A new hold is accepted only for a project of
-  the latest discovery and a package the host lists there; a release always is. The stored list is
-  read as untrusted: each entry is checked, its name put in canonical form again, and one the
-  manager's rule refuses is dropped. At most 1,000 holds are kept; when that is full, holds on a
-  project or package no longer listed make room before a new hold is refused. Until then a hold
-  outlives its package, so a package removed and added again later is held again.
+- **The host owns holds** (`ManagerHolds` in `hostHolds.ts`, over `holds.ts`): every manager's
+  `setHold`, the marks the view shows, the packages a bulk change plans from, and the check after a
+  run go through it. A new hold is accepted only for a project of the latest discovery and a package
+  the host lists there; a release always is. The stored list is read as untrusted: each entry is
+  checked, its name put in canonical form again, and one the manager's rule refuses is dropped;
+  every comparison goes through that one guarded step, so a name the rule refuses is never held and
+  never throws. At most 1,000 holds are kept; when that is full, holds on a project or package no
+  longer listed make room before a new hold is refused. Until then a hold outlives its package, so a
+  package removed and added again later is held again.
 - **A held package is left out of Update all, Update selected, its row's Update and Consolidate.**
   Installing a version chosen in its details still works: that is an explicit choice. The host
   leaves held installs out of every such plan itself; the view's marks are only presentation.
   NuGet's Consolidate and Updates rows install through the details, so that install says which tab
-  it came from and the host leaves held projects out of it. Holding needs no trust, since it only
-  narrows what a change may touch.
+  it came from and the host leaves held projects out of it, naming each one it leaves. Holding needs
+  no trust, since it only narrows what a change may touch.
 - **A hold covers what shares a write with the held project.** Members of a Cargo, uv, pub or
   go.work workspace share one lock or build list, JavaScript workspace members share the lockfile
-  above them, and projects that take versions from one NuGet `Directory.Packages.props` change
-  together, so changing one would move the held one too. Each manager names the group
-  (`workspaceShareGroup`, `projectShareGroup`); an install in a group that holds the package is
-  marked held through it, and Release is offered only where the hold is the project's own. In Maven,
-  a property or a parent's management can set declarations of other projects and other artifacts:
-  the plan finds every place that sets a held declaration and leaves a move to that place out,
-  naming the held one, and the view marks each declaration that shares such a place.
+  above them (a member with a stray lockfile of its own is a group of its own, and projects with no
+  lockfile above them share nothing), and projects that take versions from one NuGet
+  `Directory.Packages.props` change together, so changing one would move the held one too. Each
+  manager names the group (`workspaceShareGroup`, `projectShareGroup`); an install in a group that
+  holds the package is marked held through it, and Release is offered only where the hold is the
+  project's own. In Maven, a property or a parent's management can set declarations of other
+  projects and other artifacts. The change index keeps, for each declaration, every edit that would
+  change its version: its own place, the properties of a compound version
+  (`${netty.version}.Final`), and, for a BOM's entry, the properties the BOM is imported at. The
+  plan leaves out a move to any edit that would change a held declaration, naming the held one; the
+  view marks each declaration that shares such an edit, and a shared edit's confirmation names every
+  project it reaches, BOM imports included.
 - **A tool can still move a held package.** Holding keeps a package out of the changes chosen here,
   not out of what a tool resolves while it makes another: Go's minimal version selection can raise a
   held module that another requirement needs, and `cargo`, `npm`, `uv`, `pub` and `composer` can
-  move a held package in the lock as they resolve. After each run the host compares held versions
-  with what it reads back and, if one moved, says which, from and to; it undoes nothing. Maven and
-  NuGet edit only the files they are asked to, so they run no such check.
+  move a held package in the lock as they resolve. After each run the host compares, for each held
+  package and project, the versions it reads back with those before (a set, since a project can
+  declare a package twice) and, if they changed, says which, from and to; it undoes nothing. The
+  package and projects an explicit install chose are not compared: moving them was the point. Maven
+  and NuGet edit only the files they are asked to, so they run no such check.
 - **What it looks like.** A held row says **Held** in a badge, as text, has no tick box, and its
   Update is disabled with the hold as the row's note. The tick boxes are native checkboxes, each its
   own Tab stop and named "Select _package_" (Maven by `group:artifact`); Select all is mixed while
