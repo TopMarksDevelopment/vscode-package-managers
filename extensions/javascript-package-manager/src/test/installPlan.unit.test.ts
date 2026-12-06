@@ -171,6 +171,20 @@ describe('planUpdates and planConsolidation', () => {
     });
   });
 
+  it('does not consolidate a project whose engines.vscode is below the target', () => {
+    const odd = [
+      installed('left-pad', [
+        install(web),
+        install(api, { consolidateBlockedReason: 'Needs a later VS Code.' }),
+      ]),
+    ];
+
+    assert.deepEqual(
+      where(planConsolidation({ ids: ['left-pad'], packages: odd, projects: [web, api] })),
+      ['web:left-pad'],
+    );
+  });
+
   it('does not consolidate a project already on the target, blocked or a peer', () => {
     const odd = [
       installed('left-pad', [

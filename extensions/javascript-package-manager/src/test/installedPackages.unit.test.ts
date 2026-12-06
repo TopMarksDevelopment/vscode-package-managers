@@ -231,3 +231,105 @@ describe('buildInstalledPackages', () => {
     assert.equal(axios?.consolidationNeeded, false);
   });
 });
+
+describe('@types/vscode and engines.vscode', () => {
+  const registry = found('1.110.0', '1.116.0', '1.116.1', '1.117.0', '1.120.0');
+  const types = (resolved = '1.110.0'): DependencyReference =>
+    dependency('@types/vscode', '^1.110.0', { kind: 'development', resolved });
+
+  function build(projects: ProjectSummary[], lookup = registry) {
+    return buildInstalledPackages(projects, new Map([['@types/vscode', lookup]]), false);
+  }
+
+  it('offers the newest version the engine allows, and says why the latest is not offered', () => {
+    const [entry] = build([project('ext', [types()], { vscodeEngine: '^1.116.0' })]);
+    const install = entry?.installs[0];
+
+    assert.equal(install?.updateVersion, '1.116.1');
+    assert.equal(entry?.updateVersion, '1.116.1');
+    assert.equal(
+      install?.updateCapNote,
+      '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in ext allows 1.116, so 1.116.1 is offered instead.',
+    );
+  });
+
+  it('offers no update when every newer version is above the engine, and says so', () => {
+    const [entry] = build([project('ext', [types('1.116.1')], { vscodeEngine: '^1.116.0' })]);
+    const install = entry?.installs[0];
+
+    assert.equal(install?.updateVersion, undefined);
+    assert.equal(entry?.updateVersion, undefined);
+    assert.match(
+      install?.updateCapNote ?? '',
+      /1\.120\.0 needs VS Code 1\.120.*no update is offered/u,
+    );
+  });
+
+  it('caps each project by its own engine', () => {
+    const [entry] = build([
+      project('new', [types()], { vscodeEngine: '^1.120.0' }),
+      project('old', [types()], { vscodeEngine: '^1.116.0' }),
+    ]);
+
+    assert.deepEqual(
+      entry?.installs.map((install) => [install.projectName, install.updateVersion]),
+      [
+        ['new', '1.120.0'],
+        ['old', '1.116.1'],
+      ],
+    );
+    assert.equal(entry?.installs[0]?.updateCapNote, undefined);
+  });
+
+  it('does not cap a project with no engine', () => {
+    const [entry] = build([project('lib', [types()])]);
+
+    assert.equal(entry?.installs[0]?.updateVersion, '1.120.0');
+    assert.equal(entry?.installs[0]?.updateCapNote, undefined);
+  });
+
+  it('blocks the update, with a reason, when the engine cannot be read', () => {
+    const [entry] = build([project('ext', [types()], { vscodeEngine: '*' })]);
+    const install = entry?.installs[0];
+
+    assert.equal(install?.updateVersion, undefined);
+    assert.match(install?.updateBlockedReason ?? '', /engines\.vscode is not a version range/u);
+  });
+
+  it('caps nothing but @types/vscode', () => {
+    const [entry] = buildInstalledPackages(
+      [
+        project('ext', [dependency('typescript', '^5.0.0', { resolved: '5.0.0' })], {
+          vscodeEngine: '^1.116.0',
+        }),
+      ],
+      new Map([['typescript', found('5.0.0', '5.9.0')]]),
+      false,
+    );
+
+    assert.equal(entry?.installs[0]?.updateVersion, '5.9.0');
+    assert.equal(entry?.installs[0]?.updateCapNote, undefined);
+  });
+
+  it('leaves a project out of Consolidate when its engine is below the target, and says why', () => {
+    const [entry] = build([
+      project('new', [dependency('@types/vscode', '1.120.0', { kind: 'development' })], {
+        vscodeEngine: '^1.120.0',
+      }),
+      project('old', [dependency('@types/vscode', '1.110.0', { kind: 'development' })], {
+        vscodeEngine: '^1.116.0',
+      }),
+      project('lib', [dependency('@types/vscode', '1.100.0', { kind: 'development' })]),
+    ]);
+
+    assert.equal(entry?.consolidationVersion, '1.120.0');
+    assert.deepEqual(
+      entry?.installs.map((install) => [install.projectName, install.consolidateBlockedReason]),
+      [
+        ['new', undefined],
+        ['old', '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in old allows 1.116.'],
+        ['lib', undefined],
+      ],
+    );
+  });
+});

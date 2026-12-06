@@ -61,8 +61,11 @@ export function renderPackageList(
             })
           : undefined);
 
+      const row = installedRow(installedPackage, installs, kind, target);
+
       return renderPackageRow(
-        { ...installedRow(installedPackage, installs, kind, target), note: blocked },
+        // Why Consolidate cannot move it, else the row's own note (an @types/vscode cap).
+        { ...row, note: blocked ?? row.note },
         () => actions.openPackage(installedPackage.id, kind),
         action,
       );
@@ -112,7 +115,11 @@ function installedRow(
   );
   const ranges = [...new Set(installs.map((install) => install.range))];
 
+  // Why a newer version is not offered (it needs a later VS Code than engines.vscode allows).
+  const capNote = installs.find((install) => install.updateCapNote)?.updateCapNote;
+
   return {
+    ...(capNote ? { note: capNote } : {}),
     description: lookupFailed
       ? (installedPackage.lookupMessage ?? 'Registry information is unavailable.')
       : installedPackage.description,
