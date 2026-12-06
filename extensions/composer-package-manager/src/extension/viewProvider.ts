@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
-import { HoldStore, applyHold, watchHeldVersions } from '../../../../src/family/extension/holds';
+import { HoldStore, type ExplicitChange } from '../../../../src/family/extension/holds';
+import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { createCoalescedPoster } from '../../../../src/family/extension/coalescedPoster';
 import {
@@ -89,7 +90,7 @@ export interface ProviderDependencies {
 
 export class PackageManagerViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly dependencies: ProviderDependencies;
-  private readonly holds: HoldStore;
+  private readonly holds: ManagerHolds<InstalledPackage>;
   private composerProbe = 0;
   private composerStatus: ComposerStatus | undefined;
   private detailsController: AbortController | undefined;
@@ -138,7 +139,17 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: dependencies.ui ?? vscodeUserInteraction,
       ...dependencies,
     };
-    this.holds = new HoldStore(this.dependencies.state, (name) => name.toLowerCase());
+    this.holds = new ManagerHolds(
+      new HoldStore(this.dependencies.state, (name) => name.toLowerCase()),
+      {
+        log: (message) => this.output.appendLine(message),
+        packages: () => this.installedPackages(),
+        projects: () => this.projects,
+        showError: (message) => this.dependencies.ui.showError(message),
+        showWarning: (message) => this.dependencies.ui.showWarning(message),
+        versionOf: (install) => install.locked ?? install.baseline,
+      },
+    );
     this.packagist = this.dependencies.createPackagist();
     this.repositories = this.dependencies.createRepositories();
   }
@@ -340,41 +351,11 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    await applyHold({
-      packages: this.installedPackages(),
-      projects: this.projects,
-      request: { held, id, projectUris },
-      showError: (message) => this.dependencies.ui.showError(message),
-      store: this.holds,
-    });
+    await this.holds.set({ held, id, projectUris });
     await this.postState();
   }
 
   /** Each composer.json has its own lock, so a hold covers only its own project. */
-  private readonly shareGroup = (projectUri: string): string => projectUri;
-
-  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
-  private changeablePackages(): InstalledPackage[] {
-    return this.holds.without(this.installedPackages(), this.shareGroup);
-  }
-
-  /** Held versions before a run, to say afterwards if the tool moved one (see `holds.ts`). */
-  private watchHolds(): (after: readonly InstalledPackage[]) => string | undefined {
-    return watchHeldVersions(
-      this.holds.mark(this.installedPackages(), this.shareGroup),
-      (install) => install.locked ?? install.baseline,
-    );
-  }
-
-  private warnIfMoved(heldMoved: (after: readonly InstalledPackage[]) => string | undefined): void {
-    const moved = heldMoved(this.installedPackages());
-
-    if (moved) {
-      this.output.appendLine(moved);
-      this.dependencies.ui.showWarning(moved);
-    }
-  }
-
   private installedPackages(): InstalledPackage[] {
     return buildInstalledPackages(this.projects, this.lookups, this.includePrerelease);
   }
@@ -386,7 +367,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return {
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
+      packages: this.holds.marked(),
       projects: this.projects,
       sources: this.sources?.rows ?? [],
       status: this.status,
@@ -615,6 +596,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           version,
         }),
         executable,
+        { id, projectUris },
       );
     }
   }
@@ -658,7 +640,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         planUpdate({
           ids,
           lockOnly,
-          packages: this.changeablePackages(),
+          packages: this.holds.changeable(),
           projects: this.projects,
           projectUris,
         }),
@@ -680,7 +662,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           inOneCommand: vscode.workspace
             .getConfiguration()
             .get<boolean>(CONSOLIDATE_IN_ONE_COMMAND_SETTING, false),
-          packages: this.changeablePackages(),
+          packages: this.holds.changeable(),
           projects: this.projects,
           projectUris,
         }),
@@ -784,7 +766,12 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * Runs the plan one step at a time, so two commands never rewrite the same lock, checks each result
    * against what was chosen, tells the user, and then refreshes from what Composer left on disk.
    */
-  private async apply(title: string, plan: Plan, executable: string): Promise<void> {
+  private async apply(
+    title: string,
+    plan: Plan,
+    executable: string,
+    explicit?: ExplicitChange,
+  ): Promise<void> {
     const { ui } = this.dependencies;
 
     if (this.operationTitles.length > 0) {
@@ -793,7 +780,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const runs = plan.steps.length > 0;
-    const heldMoved = this.watchHolds();
+    const heldMoved = this.holds.watch(explicit);
     let outcomes: StepOutcome[] = [];
     let notRun = 0;
 
@@ -840,13 +827,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const offer = offerDependencyMoves(outcomes);
 
     if (notRun === 0 && offer && (await ui.confirm(offer.message, offer.detail, 'Run Again'))) {
-      await this.apply(`${title} with its dependencies`, offer.plan, executable);
+      await this.apply(`${title} with its dependencies`, offer.plan, executable, explicit);
       return;
     }
 
     if (runs) {
       await this.refresh();
-      this.warnIfMoved(heldMoved);
+      heldMoved();
     }
   }
 

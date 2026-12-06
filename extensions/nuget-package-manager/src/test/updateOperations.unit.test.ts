@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  heldLeftNote,
   planUpdateOperations,
   updateNeedsConfirmation,
 } from '../extension/packages/updateOperations';
@@ -131,5 +132,19 @@ describe('updateNeedsConfirmation', () => {
     assert.equal(two.length, 2);
     assert.equal(updateNeedsConfirmation(two), true);
     assert.equal(updateNeedsConfirmation([]), false);
+  });
+});
+
+describe('heldLeftNote', () => {
+  it('names each held project an install left out, and says nothing when none was', () => {
+    assert.equal(heldLeftNote('Serilog', []), undefined);
+    assert.equal(
+      heldLeftNote('Serilog', ['App']),
+      'Serilog is held in App, so that project is left as it is.',
+    );
+    assert.equal(
+      heldLeftNote('Serilog', ['App', 'Worker']),
+      'Serilog is held in App, Worker, so those projects are left as they are.',
+    );
   });
 });

@@ -19,9 +19,9 @@ import { knownProjects } from '../../../../../src/family/extension/knownProjects
 import {
   HoldStore,
   type ShareGroup,
-  applyHold,
   projectShareGroup,
 } from '../../../../../src/family/extension/holds';
+import { ManagerHolds } from '../../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../../src/family/extension/sourcePlace';
 import {
   NO_FILTERS_BUTTON,
@@ -58,7 +58,11 @@ import { findUncheckedPackages, findVulnerablePackages } from '../packages/secur
 import { buildPackageDetails, selectDetailsVersion } from '../packages/packageDetails';
 import type { OperationPlan, PackageOperation } from '../packages/packageOperations';
 import { PackageOperationService } from '../packages/packageOperationService';
-import { planUpdateOperations, updateNeedsConfirmation } from '../packages/updateOperations';
+import {
+  heldLeftNote,
+  planUpdateOperations,
+  updateNeedsConfirmation,
+} from '../packages/updateOperations';
 import { reportApplied } from '../packages/outcomeReport';
 import type { FeedOwnership } from '../packages/publisher';
 import { describePublisher } from '../packages/publisher';
@@ -116,7 +120,7 @@ export interface ProviderDependencies {
 
 export class PackageManagerViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly dependencies: ProviderDependencies;
-  private readonly holds: HoldStore;
+  private readonly holds: ManagerHolds<InstalledPackage>;
   private readonly downloads = new Map<string, number>();
   private readonly iconSources = new Map<string, IconSource>();
   private readonly operations: PackageOperationService;
@@ -176,8 +180,19 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       userAgent,
       ...(requestCache ? { requestCache } : {}),
     };
-    // NuGet package IDs are case-insensitive.
-    this.holds = new HoldStore(this.dependencies.state, (name) => name.toLowerCase());
+    // NuGet package IDs are case-insensitive. NuGet runs no resolution that moves other declared
+    // versions (each change edits the files planned), so nothing is watched after a run.
+    this.holds = new ManagerHolds(
+      new HoldStore(this.dependencies.state, (name) => name.toLowerCase()),
+      {
+        log: (message) => this.output.appendLine(message),
+        packages: () => this.installedPackages(),
+        projects: () => this.projects,
+        shareGroup: () => this.shareGroup,
+        showError: (message) => this.dependencies.ui.showError(message),
+        showWarning: (message) => this.dependencies.ui.showWarning(message),
+      },
+    );
     this.operations = new PackageOperationService(this.dependencies.fileSystem);
   }
 
@@ -445,7 +460,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       feeds: this.dependencies.feeds.summaries,
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
+      packages: this.holds.marked(),
       projects: this.projects,
       sources: this.sources.map(describeNugetSource),
       status: this.status,
@@ -813,6 +828,17 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
+    const note = heldLeftNote(
+      id,
+      this.projects
+        .filter((project) => known.includes(project.uri) && held.has(project.uri))
+        .map((project) => project.name),
+    );
+
+    if (note) {
+      this.dependencies.ui.showInformation(note);
+    }
+
     if (!parseVersion(version)) {
       this.dependencies.ui.showError(`${version} is not a valid NuGet version.`);
       return;
@@ -854,20 +880,14 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * changes, so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    await applyHold({
-      packages: this.installedPackages(),
-      projects: this.projects,
-      request: { held, id, projectUris },
-      showError: (message) => this.dependencies.ui.showError(message),
-      store: this.holds,
-    });
+    await this.holds.set({ held, id, projectUris });
     await this.postState();
   }
 
   /** The projects a package is held in, here or through a shared Directory.Packages.props. */
   private heldProjectUris(id: string): Set<string> {
     const entry = this.holds
-      .mark(this.installedPackages(), this.shareGroup)
+      .marked()
       .find((candidate) => candidate.id.toLowerCase() === id.toLowerCase());
 
     return new Set(
@@ -903,7 +923,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     const operations = planUpdateOperations({
       ids,
-      packages: this.holds.without(this.installedPackages(), this.shareGroup),
+      packages: this.holds.changeable(),
       projectLocations,
     });
 

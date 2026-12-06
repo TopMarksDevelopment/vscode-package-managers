@@ -11,7 +11,8 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
-import { HoldStore, applyHold } from '../../../../src/family/extension/holds';
+import { HoldStore } from '../../../../src/family/extension/holds';
+import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
 import { vscodeUserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -115,7 +116,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private checksController: AbortController | undefined;
   private searchController: AbortController | undefined;
   private readonly dependencies: ProviderDependencies;
-  private readonly holds: HoldStore;
+  private readonly holds: ManagerHolds<InstalledPackage>;
   private readonly lookups = new Map<string, ArtifactLookup>();
   private latestRefresh: Promise<void> | undefined;
   private operation: string | undefined;
@@ -148,7 +149,18 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ...dependencies,
     };
     // A coordinate is case-sensitive, so it is its own canonical form.
-    this.holds = new HoldStore(this.dependencies.state, (name) => name);
+    // Maven runs no tool that resolves: a change is the POM edits planned, so nothing is watched.
+    this.holds = new ManagerHolds(new HoldStore(this.dependencies.state, (name) => name), {
+      log: (message) => this.output.appendLine(message),
+      packages: () => this.packages,
+      projects: () => this.projects,
+      shareKey: () => (id, install) =>
+        this.versionPlaces
+          ? versionPlaceKeys(this.versionPlaces, id, install)
+          : `${install.projectUri}\u0000${id}`,
+      showError: (message) => this.dependencies.ui.showError(message),
+      showWarning: (message) => this.dependencies.ui.showWarning(message),
+    });
   }
 
   public resolveWebviewView(view: vscode.WebviewView): void {
@@ -384,13 +396,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * changes, so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    await applyHold({
-      packages: this.packages,
-      projects: this.projects,
-      request: { held, id, projectUris },
-      showError: (message) => this.dependencies.ui.showError(message),
-      store: this.holds,
-    });
+    await this.holds.set({ held, id, projectUris });
     await this.postState();
   }
 
@@ -495,7 +501,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       lookupPlace: this.where,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.holds.markBy(
+      packages: this.holds.marked(
         withChecks(
           this.packages,
           this.lookups,
@@ -504,10 +510,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           trusted,
           this.where,
         ),
-        (id, install) =>
-          this.versionPlaces
-            ? versionPlaceKeys(this.versionPlaces, id, install)
-            : `${install.projectUri}\u0000${id}`,
       ),
       projects: this.projects,
       sources: this.sources(),

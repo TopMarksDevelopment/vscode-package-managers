@@ -285,11 +285,18 @@ suite('Top Marks JavaScript Package Manager extension', function () {
         );
       }
 
-      const { dispose, errors, provider, runs } = harness([
-        vscode.Uri.file(path.join(mono, 'package.json')).toString(),
-        member('a'),
-        member('b'),
-      ]);
+      const { dispose, errors, provider, runs } = harness(
+        [vscode.Uri.file(path.join(mono, 'package.json')).toString(), member('a'), member('b')],
+        // The install really moves a's left-pad, as npm would: the explicit choice the hold allows.
+        async (cwd) => {
+          if (path.basename(cwd) === 'a') {
+            await fs.writeFile(
+              path.join(mono, 'a', 'package.json'),
+              JSON.stringify({ dependencies: { 'left-pad': '1.3.0' }, name: 'a' }),
+            );
+          }
+        },
+      );
 
       try {
         await provider.refresh();
@@ -312,7 +319,8 @@ suite('Top Marks JavaScript Package Manager extension', function () {
 
         assert.equal(runs.length, 0);
 
-        // A version chosen in the details is an explicit choice, so a hold does not stop it.
+        // A version chosen in the details is an explicit choice, so a hold does not stop it, and
+        // its moving the held package is not reported as the tool's doing.
         await provider.receive({
           id: 'left-pad',
           projectUris: [member('a')],

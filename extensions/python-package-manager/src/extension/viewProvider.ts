@@ -10,11 +10,11 @@ import {
 } from '../../../../src/family/extension/filtersButton';
 import {
   HoldStore,
-  type ShareGroup,
-  applyHold,
   workspaceShareGroup,
-  watchHeldVersions,
+  type ShareGroup,
+  type ExplicitChange,
 } from '../../../../src/family/extension/holds';
+import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -127,7 +127,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private checking = false;
   private checksController: AbortController | undefined;
   private readonly dependencies: ProviderDependencies;
-  private readonly holds: HoldStore;
+  private readonly holds: ManagerHolds<InstalledPackage>;
   private detailsController: AbortController | undefined;
   private discovered: readonly ProjectSummary[] = [];
   private indexes: IndexBook | undefined;
@@ -170,7 +170,15 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: vscodeUserInteraction,
       ...dependencies,
     };
-    this.holds = new HoldStore(this.dependencies.state, normalizeName);
+    this.holds = new ManagerHolds(new HoldStore(this.dependencies.state, normalizeName), {
+      log: (message) => this.output.appendLine(message),
+      packages: () => this.installedPackages(),
+      projects: () => this.projects,
+      shareGroup: () => this.shareGroup,
+      showError: (message) => this.dependencies.ui.showError(message),
+      showWarning: (message) => this.dependencies.ui.showWarning(message),
+      versionOf: (install) => install.baseline,
+    });
     this.lookUp = new IndexLookups(this.dependencies.http, this.dependencies.pypi);
   }
 
@@ -492,7 +500,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    await this.apply(`Installing ${key} ${version}`, plan);
+    await this.apply(`Installing ${key} ${version}`, plan, { id: key, projectUris });
   }
 
   private async uninstall(id: string, projectUris: readonly string[]): Promise<void> {
@@ -536,7 +544,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const plan = planUpdate({
       ids: keys,
       lockOnly,
-      packages: this.changeablePackages(),
+      packages: this.holds.changeable(),
       projectUris,
       projects: this.projects,
     });
@@ -558,7 +566,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const keys = ids.map(normalizeName);
     const plan = planConsolidate({
       ids: keys,
-      packages: this.changeablePackages(),
+      packages: this.holds.changeable(),
       projectUris,
       projects: this.projects,
     });
@@ -617,7 +625,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * Runs the plan one step at a time, so two commands never rewrite the same lock, checks each
    * result against what was chosen, tells the user, and then refreshes from what was left on disk.
    */
-  private async apply(title: string, plan: Plan): Promise<void> {
+  private async apply(title: string, plan: Plan, explicit?: ExplicitChange): Promise<void> {
     const { ui } = this.dependencies;
 
     if (this.operationTitles.length > 0) {
@@ -626,7 +634,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const runs = plan.steps.length > 0;
-    const heldMoved = this.watchHolds();
+    const heldMoved = this.holds.watch(explicit);
     const executables: Partial<Record<Tool, string>> = {};
 
     for (const [tool, status] of this.toolStatuses) {
@@ -678,7 +686,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     if (runs) {
       await this.refresh();
-      this.warnIfMoved(heldMoved);
+      heldMoved();
     }
   }
 
@@ -687,41 +695,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * so no trust is needed: a hold only ever narrows what a change may touch.
    */
   private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    await applyHold({
-      packages: this.installedPackages(),
-      projects: this.projects,
-      request: { held, id, projectUris },
-      showError: (message) => this.dependencies.ui.showError(message),
-      store: this.holds,
-    });
+    await this.holds.set({ held, id, projectUris });
     await this.postState();
   }
 
   /** Members of a uv workspace share its uv.lock, so a hold covers them all. */
   private get shareGroup(): ShareGroup {
     return workspaceShareGroup(this.projects);
-  }
-
-  /** The packages a change may plan from: held installs are left out (see `holds.ts`). */
-  private changeablePackages(): InstalledPackage[] {
-    return this.holds.without(this.installedPackages(), this.shareGroup);
-  }
-
-  /** Held versions before a run, to say afterwards if the tool moved one (see `holds.ts`). */
-  private watchHolds(): (after: readonly InstalledPackage[]) => string | undefined {
-    return watchHeldVersions(
-      this.holds.mark(this.installedPackages(), this.shareGroup),
-      (install) => install.baseline,
-    );
-  }
-
-  private warnIfMoved(heldMoved: (after: readonly InstalledPackage[]) => string | undefined): void {
-    const moved = heldMoved(this.installedPackages());
-
-    if (moved) {
-      this.output.appendLine(moved);
-      this.dependencies.ui.showWarning(moved);
-    }
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -824,7 +804,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       includePrerelease: this.includePrerelease,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.holds.mark(this.installedPackages(), this.shareGroup),
+      packages: this.holds.marked(),
       projects: this.projects,
       sources: this.indexes?.sources(this.projects) ?? [],
       status: this.status,

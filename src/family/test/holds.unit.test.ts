@@ -342,6 +342,35 @@ describe('watchHeldVersions', () => {
     assert.match(moved([at('1.1.0')]) ?? '', /serde in web, 1\.0\.0 to 1\.1\.0/u);
   });
 
+  it('compares each project’s versions as a set, so a package declared twice is no false alarm', () => {
+    const twice = (first: string, second: string, held?: 'here') => ({
+      id: 'syn',
+      installs: [
+        { projectName: 'web', projectUri: WEB, version: first, ...(held ? { held } : {}) },
+        { projectName: 'web', projectUri: WEB, version: second, ...(held ? { held } : {}) },
+      ],
+    });
+    const moved = watchHeldVersions(
+      [twice('1.0.0', '2.0.0', 'here')],
+      (install) => install.version,
+    );
+
+    assert.equal(moved([twice('2.0.0', '1.0.0')]), undefined);
+    assert.match(
+      moved([twice('1.0.0', '2.1.0')]) ?? '',
+      /syn in web, 1\.0\.0 and 2\.0\.0 to 1\.0\.0 and 2\.1\.0/u,
+    );
+  });
+
+  it('does not watch what an explicit install chose, by the canonical name', () => {
+    const moved = watchHeldVersions([at('1.0.0', 'here')], (install) => install.version, {
+      canonical: (name) => name.toLowerCase(),
+      explicit: { id: 'SERDE', projectUris: [WEB] },
+    });
+
+    assert.equal(moved([at('2.0.0')]), undefined);
+  });
+
   it('says nothing when no held install moved, or the one that moved was not held', () => {
     assert.equal(
       watchHeldVersions([at('1.0.0', 'here')], (install) => install.version)([at('1.0.0')]),

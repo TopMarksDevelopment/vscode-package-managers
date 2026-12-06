@@ -286,12 +286,22 @@ export class HoldStore {
   }
 }
 
+/** A change the user chose for one package in some projects, which a hold does not stop. */
+export interface ExplicitChange {
+  readonly id: string;
+  readonly projectUris: readonly string[];
+}
+
 /**
  * Watches held versions across a tool run. A hold keeps a package out of the changes chosen here,
  * but a tool that resolves a lock or a build list (Go's minimal version selection, `cargo`, `npm`,
  * `uv`, `pub`, `composer`) can still move one while it makes another change. Given the packages
  * marked before the run, the returned check says, after it, which held installs it moved, so the
  * user is told; nothing is undone.
+ *
+ * A project can declare a package more than once (Cargo's `[dependencies]` and
+ * `[build-dependencies]`), so what is compared is the set of versions each project has of it. The
+ * package and projects an explicit install names are not watched: moving them was the point.
  */
 export function watchHeldVersions<
   Package extends {
@@ -301,30 +311,52 @@ export function watchHeldVersions<
 >(
   marked: readonly Package[],
   versionOf: (install: InstallOf<Package>) => string | undefined,
+  options: {
+    readonly canonical?: (name: string) => string | undefined;
+    readonly explicit?: ExplicitChange | undefined;
+  } = {},
 ): (after: readonly Package[]) => string | undefined {
-  const before = new Map<string, string>();
+  const canonical = options.canonical ?? ((name: string) => name);
+  const explicit = options.explicit;
+  const chosen = new Set(
+    explicit
+      ? explicit.projectUris.map((uri) => holdKey(uri, canonical(explicit.id) ?? explicit.id))
+      : [],
+  );
+  const versionsBy = (packages: readonly Package[], heldOnly: boolean) => {
+    const found = new Map<string, { readonly name: string; readonly versions: Set<string> }>();
 
-  for (const entry of marked) {
-    for (const install of entry.installs) {
-      const version = versionOf(install);
+    for (const entry of packages) {
+      for (const install of entry.installs) {
+        const version = versionOf(install);
+        const key = holdKey(install.projectUri, canonical(entry.id) ?? entry.id);
 
-      if (install.held && version !== undefined) {
-        before.set(holdKey(install.projectUri, entry.id), version);
+        if (version === undefined || (heldOnly && !install.held) || chosen.has(key)) {
+          continue;
+        }
+
+        const record = found.get(key) ?? {
+          name: `${entry.id} in ${install.projectName}`,
+          versions: new Set<string>(),
+        };
+        record.versions.add(version);
+        found.set(key, record);
       }
     }
-  }
+
+    return found;
+  };
+  const before = versionsBy(marked, true);
+  const listed = (versions: ReadonlySet<string>): string => [...versions].sort().join(' and ');
 
   return (after) => {
-    const moved = after.flatMap((entry) =>
-      entry.installs.flatMap((install) => {
-        const was = before.get(holdKey(install.projectUri, entry.id));
-        const now = versionOf(install);
-
-        return was !== undefined && now !== undefined && now !== was
-          ? [`${entry.id} in ${install.projectName}, ${was} to ${now}`]
-          : [];
-      }),
-    );
+    const now = versionsBy(after, false);
+    const moved = [...before].flatMap(([key, was]) => {
+      const is = now.get(key);
+      return is && listed(is.versions) !== listed(was.versions)
+        ? [`${was.name}, ${listed(was.versions)} to ${listed(is.versions)}`]
+        : [];
+    });
 
     return moved.length === 0
       ? undefined
