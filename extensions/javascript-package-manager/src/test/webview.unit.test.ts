@@ -703,12 +703,11 @@ describe('JavaScript PackageManagerApp', () => {
       const harness = openReact();
 
       assert.equal(button(harness, 'details-install-development'), null);
-      assert.equal(button(harness, 'details-install-more').getAttribute('aria-expanded'), 'false');
       // Only web declares react, so no selected project could take it in another section.
-      assert.equal(button(harness, 'details-install-more').disabled, true);
+      assert.equal(button(harness, 'details-install-more'), null);
 
       button(harness, `project:${API.uri}`).click();
-      assert.equal(button(harness, 'details-install-more').disabled, false);
+      assert.equal(button(harness, 'details-install-more').getAttribute('aria-expanded'), 'false');
       button(harness, 'details-install-more').click();
 
       assert.equal(button(harness, 'details-install-more').getAttribute('aria-expanded'), 'true');
