@@ -286,11 +286,16 @@ describe('the GitHub workflows', () => {
     }
   });
 
-  it('run one Publish at a time, so two runs cannot plan the same files', () => {
+  it('run one publishing run at a time, and keep a dry run from cancelling one that waits', () => {
     const text = workflowText('publish.yml');
     const head = text.slice(0, text.indexOf('\njobs:\n'));
 
-    assert.match(head, /^concurrency:\n {2}group: publish\n {2}cancel-in-progress: false$/mu);
+    // A run that publishes (the publish job's own condition) shares the group; a dry run has a
+    // group of its own, as a newer waiting run in a group cancels the one waiting before it.
+    assert.match(
+      head,
+      /^concurrency:\n {2}group: \$\{\{ \(github\.event_name == 'release' \|\| inputs\.publish\) && 'publish' \|\| format\('publish-test-\{0\}', github\.run_id\) \}\}\n {2}cancel-in-progress: false$/mu,
+    );
   });
 
   it('pin ovsx, with its hash, at a version that has trusted publishing', () => {
@@ -428,8 +433,7 @@ describe('the GitHub workflows', () => {
 
     // One `ovsx publish`, of one planned file at a time, after the Marketplace, by trusted
     // publishing alone. No channel flag: ovsx ignores it for a file it did not package, and Open VSX
-    // reads the channel from the file, which the check confirmed. No `--skip-duplicate`: the plan
-    // leaves out what Open VSX has, and anything else it refuses is a failure.
+    // reads the channel from the file, which the check confirmed.
     const openVsx = [...publish.matchAll(/ovsx publish\b.*$/gmu)];
 
     assert.equal(openVsx.length, 1);
@@ -455,18 +459,22 @@ describe('the GitHub workflows', () => {
       assert.match(command, /^npx --no-install (?:vsce|ovsx) publish /u, command);
     }
     const ovsxStep = runOf(publish, 'Publish to Open VSX');
-    assert.match(
-      ovsxStep,
-      /^for name in OVSX_PAT OVSX_ID_TOKEN OVSX_REGISTRY_URL OVSX_OIDC_AUDIENCE OVSX_USERNAME OVSX_PASSWORD; do$/mu,
-    );
-    assert.ok(ovsxStep.indexOf('OVSX_PAT') < ovsxStep.indexOf('ovsx publish'));
-    // A later attempt keeps the first attempt's plan, and skips what a registry already has.
+    // Every `OVSX_` variable, not a list that a new one would slip past.
+    assert.match(ovsxStep, /^if set="\$\(compgen -v OVSX_\)"; then$/mu);
+    assert.ok(ovsxStep.indexOf('compgen -v OVSX_') < ovsxStep.indexOf('ovsx publish'));
+    // A plan an earlier attempt made (only failed jobs run again) may be partly published, so each
+    // registry skips what it already has; a plan this attempt made is published as it is.
+    assert.match(job('publish.yml', 'build'), /^ {6}attempt: \$\{\{ github\.run_attempt \}\}$/mu);
     for (const step of ['Publish to Visual Studio Marketplace', 'Publish to Open VSX']) {
       assert.match(
         runOf(publish, step),
-        /^if \[ "\$ATTEMPT" != 1 \]; then again=\(--skip-duplicate\); fi$/mu,
+        /^if \[ "\$PLANNED" -lt "\$ATTEMPT" \]; then again=\(--skip-duplicate\); fi$/mu,
       );
       assert.match(runEnv(publish, step), /^ATTEMPT: \$\{\{ github\.run_attempt \}\}$/mu);
+      assert.match(
+        runEnv(publish, step),
+        /^PLANNED: \$\{\{ needs\.build\.outputs\.attempt \}\}$/mu,
+      );
     }
 
     // The release lists what was published, not everything that was built, and checks each entry
@@ -515,6 +523,7 @@ describe('the GitHub workflows', () => {
             PLAN: plan,
             VSIX_FILE: pattern,
             ATTEMPT: '1',
+            PLANNED: '1',
             ...extra,
           },
           encoding: 'utf8',
@@ -546,7 +555,7 @@ describe('the GitHub workflows', () => {
         ],
       });
 
-      // A second attempt publishes the same plan, and skips what an earlier attempt published.
+      // A second attempt that kept the first's plan skips what the first published.
       assert.deepEqual(run(`release:${nuget}`, marketplace, { ATTEMPT: '2' }), {
         status: 0,
         published: [
@@ -559,6 +568,35 @@ describe('the GitHub workflows', () => {
           `--no-install ovsx publish ${ovsxFlags} --trusted-publishing --skip-duplicate --packagePath dist/${nuget}`,
         ],
       });
+
+      for (const script of [marketplace, openVsx]) {
+        // A second attempt that planned again (the build ran again) publishes its plan as it is.
+        assert.deepEqual(
+          run(`release:${nuget}`, script, { ATTEMPT: '2', PLANNED: '2' }).published,
+          [
+            script === marketplace
+              ? `--no-install vsce publish --oidc --packagePath dist/${nuget}`
+              : `--no-install ovsx publish ${ovsxFlags} --trusted-publishing --packagePath dist/${nuget}`,
+          ],
+        );
+        // An attempt that is not one stops the step, rather than publishing as if it were.
+        for (const [attempt, planned] of [
+          ['', '1'],
+          ['x', '1'],
+          ['0', '1'],
+          ['2', ''],
+          ['2', '-1'],
+          ['1', '2'],
+          ['01', '1'],
+          ['2 ', '1'],
+        ]) {
+          assert.deepEqual(
+            run(`release:${nuget}`, script, { ATTEMPT: attempt ?? '', PLANNED: planned ?? '' }),
+            { status: 1, published: [] },
+            `${attempt ?? ''}/${planned ?? ''}`,
+          );
+        }
+      }
 
       for (const script of [marketplace, openVsx]) {
         for (const bad of [
@@ -578,7 +616,8 @@ describe('the GitHub workflows', () => {
         assert.deepEqual(run('', script), { status: 0, published: [] });
       }
 
-      // Each of these would steer ovsx away from trusted publishing to Open VSX, so stops the step.
+      // Any `OVSX_` variable could steer ovsx away from trusted publishing to Open VSX, so stops the
+      // step, even an empty one or one ovsx does not read today.
       for (const name of [
         'OVSX_PAT',
         'OVSX_ID_TOKEN',
@@ -586,6 +625,7 @@ describe('the GitHub workflows', () => {
         'OVSX_OIDC_AUDIENCE',
         'OVSX_USERNAME',
         'OVSX_PASSWORD',
+        'OVSX_SOMETHING_NEW',
       ]) {
         assert.deepEqual(
           run(`pre-release:${container}`, openVsx, { [name]: 'x' }),
@@ -593,6 +633,10 @@ describe('the GitHub workflows', () => {
           name,
         );
       }
+      assert.deepEqual(run(`pre-release:${container}`, openVsx, { OVSX_PAT: '' }), {
+        status: 1,
+        published: [],
+      });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

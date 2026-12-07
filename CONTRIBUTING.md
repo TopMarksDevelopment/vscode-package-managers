@@ -129,7 +129,10 @@ when it is in the run. The run stops before anything is published when:
   workflow only for an extension it already has, so it would refuse the file after the Marketplace
   took it: publish a first version of a new extension there by hand (see [Open VSX](#open-vsx)).
 
-Only one Publish runs at a time; a run started during another waits for it, and plans then.
+Only one publishing run goes at a time; one started during another waits for it, and plans then.
+GitHub keeps only one waiting run, so a third publishing run cancels the one that was waiting: run
+the cancelled one again (**Re-run all jobs**, as none of it ran). A dry run (a dispatch with publish
+off) waits for nothing and cancels nothing.
 
 The publishing job publishes exactly the files, channels and order the build decided, the
 Marketplace first and then Open VSX, and the GitHub release lists the VSIX files the release
@@ -145,11 +148,20 @@ the same flag in the file, so ovsx is given none.
 
 Nothing needs undoing. Fix the cause, then use **Re-run failed jobs** on the run. The build is not
 run again, so the run keeps its first plan: everything the release introduced, which the release's
-pre-release flag was judged against and which the release lists when it is done. From the second
-attempt on, each registry skips a file it already has (`--skip-duplicate`, for vsce and ovsx alike)
-instead of refusing it, so what went out before is left as it is and the rest goes out, the
-container first. If the build itself failed, nothing was published, and it plans again from what
-each registry has.
+pre-release flag was judged against and which the release lists when it is done. Because that plan
+may be partly published, each registry then skips a file it already has (`--skip-duplicate`, for
+vsce and ovsx alike) instead of refusing it, so what went out before is left as it is and the rest
+goes out, the container first. If the build itself failed, nothing was published, and it plans again
+from what each registry has; that plan is published as it is, with nothing skipped.
+
+- **Only the latest release's run may be re-run so.** An older run's plan is what was missing then:
+  re-run after a later release went out, it would send a registry a version lower than the one it
+  now has.
+- **A re-run replays the release as it was published.** Editing the release afterwards, such as its
+  pre-release box, changes nothing a re-run sees.
+- **A file is skipped by its version alone.** If a version was published by hand in between, the
+  registry keeps that copy, and the release lists the run's file, which may not be byte for byte the
+  one the registry serves.
 
 **Re-run all jobs** plans again from scratch instead. After part of a release went out, that plan
 holds only what is left, so it can refuse the release's flag or find nothing new, and the release

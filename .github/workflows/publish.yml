@@ -23,10 +23,13 @@ on:
 permissions:
   contents: read
 
-# One run at a time, whatever its ref: two runs planning at once would both see a version missing and
-# both try to publish it. A run that starts while another is going waits for it, and plans then.
+# One publishing run at a time, whatever its ref: two runs planning at once would both see a version
+# missing and both try to publish it. A run that starts while another is going waits for it, and
+# plans then. GitHub keeps only one waiting run in a group: a third publishing run cancels the one
+# that was waiting, which is then run again by hand. A dry run (a dispatch with publish off) has a
+# group of its own, so it never cancels a waiting release.
 concurrency:
-  group: publish
+  group: ${{ (github.event_name == 'release' || inputs.publish) && 'publish' || format('publish-test-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
@@ -46,6 +49,9 @@ jobs:
       marketplace: ${{ steps.plan.outputs.marketplace }}
       openvsx: ${{ steps.plan.outputs.openvsx }}
       publish: ${{ steps.plan.outputs.publish }}
+      # The attempt that planned: lower than the publish job's own when only failed jobs were run
+      # again, so that the plan may already be partly published.
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,8 +113,9 @@ jobs:
   # channels and in the order the build chose. The Marketplace goes first. A run that fails partway
   # is run again with "Re-run failed jobs": the build is not run again, so its plan still holds
   # everything the release introduced, which the check, the release flag and the attached files
-  # are judged by. From the second attempt on, each registry skips a file it already has, rather
-  # than refusing it.
+  # are judged by. When the plan is an earlier attempt's, each registry skips a file it already has,
+  # rather than refusing it. Only the latest release's run may be re-run so: an older run's plan
+  # would send a registry a version lower than one a later release gave it.
   publish:
     name: Publish to the Marketplace and Open VSX
     needs: build
@@ -159,12 +166,17 @@ jobs:
       # entry is checked before the first is published, so a bad one publishes nothing. Each GitHub
       # OIDC token can be exchanged once, and the credential lasts 15 minutes: vsce (4.1.1,
       # `oidc.js`) asks GitHub for a new token and exchanges it for every file it publishes, so each
-      # pass of the second loop has its own. On a later attempt vsce looks the version up first and
-      # skips it if the Marketplace has it, which an earlier attempt may have published.
+      # pass of the second loop has its own. When the plan is an earlier attempt's, vsce looks the
+      # version up first and skips it if the Marketplace has it, which that attempt may have
+      # published; a duplicate is judged by its version alone.
       - name: Publish to Visual Studio Marketplace
         run: |
+          if ! [[ "$ATTEMPT" =~ ^[1-9][0-9]*$ && "$PLANNED" =~ ^[1-9][0-9]*$ ]] ||
+            [ "$PLANNED" -gt "$ATTEMPT" ]; then
+            echo "The run's attempt ($ATTEMPT) and its plan's ($PLANNED) are not attempts." >&2; exit 1
+          fi
           again=()
-          if [ "$ATTEMPT" != 1 ]; then again=(--skip-duplicate); fi
+          if [ "$PLANNED" -lt "$ATTEMPT" ]; then again=(--skip-duplicate); fi
           read -ra entries <<< "$PLAN"
           for entry in "${entries[@]}"; do
             case "$entry" in
@@ -187,27 +199,30 @@ jobs:
         env:
           PLAN: ${{ needs.build.outputs.marketplace }}
           ATTEMPT: ${{ github.run_attempt }}
+          PLANNED: ${{ needs.build.outputs.attempt }}
       # `--trusted-publishing` makes ovsx fail rather than ask for a token; it exchanges a GitHub OIDC
       # token for one that can publish only that extension, for minutes (1.4.0,
       # `trusted-publishing.js`). The registry and the token's audience are given, not taken from
       # the environment or from the registry: ovsx would otherwise ask GitHub for a token for
       # whatever audience the registry's `/api/version` names, and the Marketplace trusts tokens from
-      # this same job. Variables that would steer ovsx another way (a token, which takes precedence,
-      # an ID token, a registry, an audience, a login) are set nowhere, and the step stops if the
-      # runner has one. No channel flag: ovsx ignores `--pre-release` for a file it did not package,
+      # this same job. No `OVSX_` variable is set anywhere, as one could steer ovsx another way (a
+      # token takes precedence; an ID token, a registry, an audience or a login), and the step stops
+      # if the runner has any. No channel flag: ovsx ignores `--pre-release` for a file it did not package,
       # and Open VSX takes the channel from the VSIX manifest, which the build's packaging set from
-      # the version and the check above confirmed matches the plan. On a later attempt, a version Open
-      # VSX already has is skipped.
+      # the version and the check above confirmed matches the plan. When the plan is an earlier
+      # attempt's, a version Open VSX already has is skipped.
       - name: Publish to Open VSX
         run: |
-          for name in OVSX_PAT OVSX_ID_TOKEN OVSX_REGISTRY_URL OVSX_OIDC_AUDIENCE OVSX_USERNAME OVSX_PASSWORD; do
-            if [ -n "${!name:-}" ]; then
-              echo "$name is set, and would steer publishing away from trusted publishing." >&2
-              exit 1
-            fi
-          done
+          if set="$(compgen -v OVSX_)"; then
+            echo "$(echo $set) set, and would steer publishing away from trusted publishing." >&2
+            exit 1
+          fi
+          if ! [[ "$ATTEMPT" =~ ^[1-9][0-9]*$ && "$PLANNED" =~ ^[1-9][0-9]*$ ]] ||
+            [ "$PLANNED" -gt "$ATTEMPT" ]; then
+            echo "The run's attempt ($ATTEMPT) and its plan's ($PLANNED) are not attempts." >&2; exit 1
+          fi
           again=()
-          if [ "$ATTEMPT" != 1 ]; then again=(--skip-duplicate); fi
+          if [ "$PLANNED" -lt "$ATTEMPT" ]; then again=(--skip-duplicate); fi
           read -ra entries <<< "$PLAN"
           for entry in "${entries[@]}"; do
             case "$entry" in
@@ -225,6 +240,7 @@ jobs:
         env:
           PLAN: ${{ needs.build.outputs.openvsx }}
           ATTEMPT: ${{ github.run_attempt }}
+          PLANNED: ${{ needs.build.outputs.attempt }}
 
   # Attaches to a release the files it published. It can write to the repository, so it has no
   # secret, can ask for no OIDC token, and runs no code from it.
