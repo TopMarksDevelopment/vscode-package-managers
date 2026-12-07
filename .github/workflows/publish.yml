@@ -1,13 +1,21 @@
 name: Publish
 
+# A release is published by this workflow, not by hand, so that release immutability can be on: a
+# published release's files can never change, so they are attached to its draft first. The owner
+# writes a draft release for a tag and runs this workflow on that tag with publish on; it publishes
+# to both registries, attaches the files to the draft and only then publishes the draft. GitHub
+# starts no workflow when a draft is created or edited, and `published` comes too late to attach
+# anything, so a dispatch is what starts a release (CONTRIBUTING.md, "Releases").
 on:
-  release:
-    types:
-      - published
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to the Visual Studio Marketplace and Open VSX each extension whose version each lacks
+        description: Publish to the Visual Studio Marketplace and Open VSX each extension whose version each lacks, then publish the tag's draft release
+        required: true
+        type: boolean
+        default: false
+      prerelease:
+        description: Mark the GitHub release as a pre-release (exactly when everything it publishes is one)
         required: true
         type: boolean
         default: false
@@ -17,9 +25,9 @@ on:
 # token for a credential that lasts minutes, from the Marketplace (Trusted Publishing, vsce's
 # `--oidc`) or from Open VSX (trusted publishing, ovsx's `--trusted-publishing`); see
 # CONTRIBUTING.md, "Releases". Each registry takes a token only from this repository, this file and
-# the `marketplace` environment. The job that attaches files to a release is the only one that can
-# write, and can ask for no token. Install scripts are not run in any job, and every action is a
-# commit, not a tag.
+# the `marketplace` environment. The job that attaches files to the release and publishes it is the
+# only one that can write, and can ask for no token. Install scripts are not run in any job, and
+# every action is a commit, not a tag.
 permissions:
   contents: read
 
@@ -29,13 +37,16 @@ permissions:
 # that was waiting, which is then run again by hand. A dry run (a dispatch with publish off) has a
 # group of its own, so it never cancels a waiting release.
 concurrency:
-  group: ${{ (github.event_name == 'release' || inputs.publish) && 'publish' || format('publish-test-{0}', github.run_id) }}
+  group: ${{ inputs.publish && 'publish' || format('publish-test-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
   # The only shape of file the plan may name: what `npm run package` writes for a version the
   # Marketplace takes (no leading zero). Each job that reads the plan checks every entry against it.
   VSIX_FILE: '^[a-z0-9-]+-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.vsix$'
+  # The only shape of tag a publishing run may run on, and so of the release it publishes. A ref can
+  # hold quotes and much else, and the tag ends up in API paths.
+  RELEASE_TAG: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
 
 jobs:
   # Builds and tests with no secret, no OIDC token and no cache. What it packages is what the next
@@ -57,6 +68,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A run that publishes ends by publishing the release of the tag it runs on, from the commit it
+      # built, so it must run on a release tag: one started from a branch, or from a tag of another
+      # shape, stops before anything is built.
+      - name: Check a publishing run is on a tag
+        if: inputs.publish
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" != tag ] || ! [[ "$TAG" =~ $RELEASE_TAG ]]; then
+            echo "Publishing runs on a release tag (v1.2.3): choose it under \"Use workflow from\"." >&2
+            exit 1
+          fi
       # Before anything is built: the tree that is packaged must hold no secret. `ci.yml` scanned
       # each commit as it was pushed; this is the last look, at what will be shipped.
       - name: Install gitleaks
@@ -72,10 +96,10 @@ jobs:
         id: plan
         env:
           # `format` makes `false` a string, which `||` would otherwise replace with the empty one.
-          RELEASE_PRERELEASE: >-
-            ${{ github.event_name == 'release' && format('{0}', github.event.release.prerelease) || '' }}
+          # A test run publishes no release, so has no flag to check.
+          RELEASE_PRERELEASE: ${{ inputs.publish && format('{0}', inputs.prerelease) || '' }}
           # Whether the publish job will run: its `if`, so a test run may have nothing new.
-          PUBLISH: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
         run: node scripts/release-plan.mjs
       # No cache, as in the publish job: what this job packages is published unrebuilt, and CI on
       # `main` saves an entry under the same key, so an entry it left could decide what is in the
@@ -119,7 +143,7 @@ jobs:
   publish:
     name: Publish to the Marketplace and Open VSX
     needs: build
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: marketplace
@@ -242,16 +266,19 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
           PLANNED: ${{ needs.build.outputs.attempt }}
 
-  # Attaches to a release the files it published. It can write to the repository, so it has no
-  # secret, can ask for no OIDC token, and runs no code from it.
-  attach:
-    name: Attach VSIX to the GitHub release
+  # Attaches to the tag's draft release the files it published, then publishes the release, so a
+  # published release is never changed. It runs only once both registries have everything, so a run
+  # that fails partway leaves the release a draft, and "Re-run failed jobs" finishes it. It can write
+  # to the repository, so it has no secret, can ask for no OIDC token, checks nothing out and runs no
+  # code from it: only `gh api`.
+  release:
+    name: Attach VSIX and publish the GitHub release
     needs:
       - build
       - publish
     if: >-
-      github.event_name == 'release' && !cancelled() && needs.build.result == 'success' &&
-      (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+      github.event_name == 'workflow_dispatch' && inputs.publish && !cancelled() &&
+      needs.build.result == 'success' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -281,8 +308,75 @@ jobs:
           done
         env:
           PLAN: ${{ needs.build.outputs.publish }}
-      - name: Attach VSIX to GitHub release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          files: release/*.vsix
-          fail_on_unmatched_files: true
+      # The run must be on a release tag that still names the commit that was built: a published
+      # release locks its tag, so a tag moved during the run would lock the wrong commit. The owner's
+      # draft for the tag is used, or one is made if there is none; a release of the tag that is
+      # already published stops the job, as its files cannot change. Every file already on the draft
+      # must be one this run attaches, as anything else would be published and sealed with it; a file
+      # a failed attempt attached is replaced, and any other stops the job rather than being deleted,
+      # as the owner may have put it there. The tag reaches jq as data, never inside a filter. The
+      # flag is the one the plan was checked against, whatever the draft's box says.
+      - name: Attach the files to the draft release and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          PRERELEASE: ${{ format('{0}', inputs.prerelease) }}
+        run: |
+          if [ "$REF_TYPE" != tag ] || ! [[ "$TAG" =~ $RELEASE_TAG ]]; then
+            echo "The run is on the $REF_TYPE $TAG, which is not a release tag." >&2; exit 1
+          fi
+          case "$PRERELEASE" in
+            true | false) ;;
+            *) echo "The pre-release flag is $PRERELEASE, not true or false." >&2; exit 1 ;;
+          esac
+          ref="$(gh api "repos/$REPOSITORY/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"')"
+          read -r type sha <<< "$ref"
+          if [ "$type" = tag ]; then
+            sha="$(gh api "repos/$REPOSITORY/git/tags/$sha" --jq '.object.sha')"
+          fi
+          if [ "$sha" != "$SHA" ]; then
+            echo "The tag $TAG names $sha now, not $SHA, which was built and published." >&2; exit 1
+          fi
+          releases="$(gh api --paginate "repos/$REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"')"
+          if grep -q ' false$' <<< "$releases"; then
+            echo "A release of $TAG is already published, and its files cannot change." >&2; exit 1
+          fi
+          if [ "$(grep -c ' true$' <<< "$releases")" -gt 1 ]; then
+            echo "$TAG has more than one draft release; delete all but one." >&2; exit 1
+          fi
+          id="${releases%% *}"
+          if [ -z "$id" ]; then
+            id="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$TAG" -f name="$TAG" \
+              -F draft=true -F generate_release_notes=true --jq '.id')"
+          fi
+          if ! [[ "$id" =~ ^[1-9][0-9]*$ ]]; then
+            echo "The draft release of $TAG has the id $id, which is not one." >&2; exit 1
+          fi
+          declare -A planned
+          for file in release/*.vsix; do planned["${file#release/}"]=1; done
+          assets="$(gh api --paginate "repos/$REPOSITORY/releases/$id/assets?per_page=100" \
+            --jq '.[] | "\(.id) \(.name)"')"
+          replace=()
+          while read -r asset name; do
+            if [ -z "$asset" ]; then continue; fi
+            if [ -z "$name" ] || [ -z "${planned[$name]+x}" ]; then
+              echo "The draft release of $TAG holds $name, which this run does not publish, and" \
+                "which would be published with it. Remove it from the draft, then use" \
+                "\"Re-run failed jobs\"." >&2
+              exit 1
+            fi
+            replace+=("$asset")
+          done <<< "$assets"
+          for asset in "${replace[@]}"; do
+            gh api -X DELETE "repos/$REPOSITORY/releases/assets/$asset"
+          done
+          for file in release/*.vsix; do
+            gh api "https://uploads.github.com/repos/$REPOSITORY/releases/$id/assets?name=${file#release/}" \
+              -H 'Content-Type: application/octet-stream' --input "$file" --jq '.name'
+          done
+          gh api -X PATCH "repos/$REPOSITORY/releases/$id" -F draft=false -F prerelease="$PRERELEASE" \
+            --jq '.html_url'
