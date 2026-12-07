@@ -286,6 +286,104 @@ describe('the GitHub workflows', () => {
     }
   });
 
+  it('end CI with one check that needs every other job and is never skipped', () => {
+    const jobs = jobsOf(workflowText('ci.yml'));
+    const all = job('ci.yml', 'all-checks');
+
+    // The name is what the ruleset requires; renaming it unprotects `main` until the ruleset follows.
+    assert.match(all, /^ {4}name: All checks passed$/mu);
+    // Every other job, so one added later is required as soon as it is listed.
+    assert.deepEqual(
+      /^ {4}needs: \[([^\]]*)\]$/mu
+        .exec(all)?.[1]
+        ?.split(',')
+        .map((id) => id.trim()),
+      [...jobs.keys()].filter((id) => id !== 'all-checks'),
+    );
+    // A ruleset counts a skipped check as passed, so it runs whatever the jobs before it did.
+    assert.match(all, /^ {4}if: always\(\)$/mu);
+    // A job that may fail without failing the run would pass this check while broken.
+    for (const [id, other] of jobs) {
+      assert.doesNotMatch(other, /continue-on-error/u, id);
+    }
+  });
+
+  it('pass the aggregate check only when every job passed or was skipped by its own condition', function () {
+    if (process.platform === 'win32') {
+      // The step runs on Linux; Windows has no bash to run it with here.
+      this.skip();
+    }
+
+    const all = job('ci.yml', 'all-checks');
+    const script = runOf(all, 'Check the result of every job');
+
+    assert.equal(
+      runEnv(all, 'Check the result of every job'),
+      [
+        'LINUX: ${{ needs.linux.result }}',
+        'CODE: ${{ needs.linux.outputs.code }}',
+        'WINDOWS: ${{ needs.windows.result }}',
+        'MACOS: ${{ needs.macos.result }}',
+      ].join('\n'),
+    );
+
+    const results = ['success', 'failure', 'cancelled', 'skipped', ''];
+    const cases = results.flatMap((linux) =>
+      ['true', 'false', ''].flatMap((code) =>
+        results.flatMap((windows) => results.map((macos) => ({ linux, code, windows, macos }))),
+      ),
+    );
+    // Every case in one bash, each in a subshell of its own, as one process each is slow.
+    const quote = (value: string) => `'${value}'`;
+    const outcomes = spawnSync(
+      'bash',
+      [
+        '-c',
+        [
+          `step() {\n${script}\n}`,
+          ...cases.map(
+            ({ linux, code, windows, macos }) =>
+              `if (LINUX=${quote(linux)} CODE=${quote(code)} WINDOWS=${quote(windows)} ` +
+              `MACOS=${quote(macos)}; set -e; step) >/dev/null 2>&1; then echo pass; else echo fail; fi`,
+          ),
+        ].join('\n'),
+      ],
+      { encoding: 'utf8' },
+    )
+      .stdout.trim()
+      .split('\n');
+    const passes = (linux: string, code: string, windows: string, macos: string) =>
+      outcomes[
+        cases.findIndex(
+          (one) =>
+            one.linux === linux &&
+            one.code === code &&
+            one.windows === windows &&
+            one.macos === macos,
+        )
+      ] === 'pass';
+
+    assert.equal(outcomes.length, cases.length);
+    // A pull request that changes code; a push to `main` or a dispatch that ran macOS too.
+    assert.ok(passes('success', 'true', 'success', 'skipped'));
+    assert.ok(passes('success', 'true', 'success', 'success'));
+    // A change to documentation alone, where Windows and macOS have nothing to test.
+    assert.ok(passes('success', 'false', 'skipped', 'skipped'));
+
+    for (const { linux, code, windows, macos } of cases) {
+      const expected =
+        linux === 'success' &&
+        (windows === 'success' || (windows === 'skipped' && code === 'false')) &&
+        (macos === 'success' || macos === 'skipped');
+
+      assert.equal(
+        passes(linux, code, windows, macos),
+        expected,
+        `linux=${linux} code=${code} windows=${windows} macos=${macos}`,
+      );
+    }
+  });
+
   it('run one publishing run at a time, and keep a dry run from cancelling one that waits', () => {
     const text = workflowText('publish.yml');
     const head = text.slice(0, text.indexOf('\njobs:\n'));

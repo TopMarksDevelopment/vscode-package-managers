@@ -17,22 +17,23 @@ that builds, tests and packages them together. Repository and contributor guidan
 
 ## Where things are
 
-| What                                 | Where                                                   |
-| ------------------------------------ | ------------------------------------------------------- |
-| NuGet manager                        | `extensions/nuget-package-manager/`                     |
-| JavaScript manager                   | `extensions/javascript-package-manager/`                |
-| Composer manager                     | `extensions/composer-package-manager/`                  |
-| Cargo manager                        | `extensions/cargo-package-manager/`                     |
-| Go manager                           | `extensions/go-package-manager/`                        |
-| Python manager                       | `extensions/python-package-manager/`                    |
-| Maven manager                        | `extensions/maven-package-manager/`                     |
-| Dart manager                         | `extensions/dart-package-manager/`                      |
-| Shared Activity Bar container        | `extensions/package-manager-container/`                 |
-| Code shared by every manager         | `src/family/`                                           |
-| AI-facing skills/instructions/memory | `ai/` — see [ai/README.md](ai/README.md)                |
-| Human + agent docs                   | `docs/` — see the docs index below                      |
-| Build, icon, package and clean tools | `scripts/`                                              |
-| Sample projects for manual testing   | `sandbox/` — see [sandbox/README.md](sandbox/README.md) |
+| What                                 | Where                                                                                           |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| NuGet manager                        | `extensions/nuget-package-manager/`                                                             |
+| JavaScript manager                   | `extensions/javascript-package-manager/`                                                        |
+| Composer manager                     | `extensions/composer-package-manager/`                                                          |
+| Cargo manager                        | `extensions/cargo-package-manager/`                                                             |
+| Go manager                           | `extensions/go-package-manager/`                                                                |
+| Python manager                       | `extensions/python-package-manager/`                                                            |
+| Maven manager                        | `extensions/maven-package-manager/`                                                             |
+| Dart manager                         | `extensions/dart-package-manager/`                                                              |
+| Shared Activity Bar container        | `extensions/package-manager-container/`                                                         |
+| Code shared by every manager         | `src/family/`                                                                                   |
+| AI-facing skills/instructions/memory | `ai/` — see [ai/README.md](ai/README.md)                                                        |
+| Human + agent docs                   | `docs/` — see the docs index below                                                              |
+| Build, icon, package and clean tools | `scripts/`                                                                                      |
+| Sample projects for manual testing   | `sandbox/` — see [sandbox/README.md](sandbox/README.md)                                         |
+| Documentation screenshots            | `scripts/screenshots/` — see [docs conventions](docs/standards/docs-conventions.md#screenshots) |
 
 Every extension folder is self-contained: its `package.json` and `README.md`, `src/extension/` for
 extension-host code, `src/webview/` for webview code, `src/shared/` for types and pure logic that

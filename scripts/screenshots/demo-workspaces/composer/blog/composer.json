@@ -1,0 +1,15 @@
+{
+  "name": "demo/blog",
+  "description": "Made-up demo project for the README screenshots. Versions are old on purpose.",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.1",
+    "guzzlehttp/guzzle": "7.4.0",
+    "monolog/monolog": "2.3.0",
+    "twig/twig": "3.3.0"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "9.5.0"
+  }
+}

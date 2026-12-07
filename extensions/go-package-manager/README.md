@@ -39,6 +39,7 @@ own Go and your own module proxy.
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -71,6 +72,16 @@ own Go and your own module proxy.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/go.md) describes each tab and every rule in full.
+
+## What it looks like
+
+<p>
+<img src="images/updates.png" width="49%" alt="The Go Package Manager's Updates tab: outdated modules from a demo go.mod, such as github.com/gin-gonic/gin v1.7.0 and golang.org/x/text v0.3.7, each with its newer version">
+<img src="images/details.png" width="49%" alt="The details of github.com/gin-gonic/gin, opened from the Vulnerable tab: the advisories that affect v1.7.0, listed by severity, and the module that requires it">
+</p>
+
+_Left: the Updates tab, with every outdated module. Right: a module's details, with the advisories
+that affect the required version._
 
 ## Getting started
 
