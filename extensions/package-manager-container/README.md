@@ -33,8 +33,6 @@ _**Something wrong?**
 
 The shared Activity Bar home for the Top Marks package manager extensions.
 
-<img src="images/where-to-click.png" width="360" alt="The Activity Bar with the Top Marks Package Managers icon outlined, and its side bar listing the eight managers, Cargo to Python, each a collapsed view to open">
-
 ## Project links
 
 - [Getting started](#getting-started)
@@ -59,11 +57,15 @@ The shared Activity Bar home for the Top Marks package manager extensions.
 
 ## Getting started
 
+<img align="right" width="40%" src="images/where-to-click.png" alt="The Activity Bar with the Top Marks Package Managers icon outlined, and its side bar listing the eight managers, Cargo to Python, each a collapsed view to open">
+
 1. Install any Top Marks package manager below. Each lists this extension as a dependency, so it is
    installed with it. You can also install it on its own to reserve the container.
 2. Select **Top Marks Package Managers** in the Activity Bar and open a manager's view.
 
 The whole suite is described in the [repository README](../../README.md).
+
+<br clear="right">
 
 ## Requirements
 

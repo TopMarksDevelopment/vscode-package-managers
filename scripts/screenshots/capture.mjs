@@ -304,9 +304,24 @@ function drive(page, frames) {
       await key('F1', 'F1', 112);
       await quickPick(title);
     },
+    /** Quick Open finds nothing until the workspace's files are indexed, so it tries again. */
     async quickOpen(file) {
-      await key('p', 'KeyP', 80, 2);
-      await quickPick(file);
+      const opened = `!!document.querySelector('.tabs-container .tab[data-resource-name=${JSON.stringify(path.basename(file))}]')`;
+
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        await key('p', 'KeyP', 80, 2);
+        await quickPick(file);
+
+        if (
+          await waitFor(`${file} to open`, () => page.evaluate(opened), 5000).catch(() => false)
+        ) {
+          return;
+        }
+
+        await key('Escape', 'Escape', 27);
+      }
+
+      throw new Error(`Could not open ${file}`);
     },
     async widenSidebar(width) {
       const sash = await page.evaluate(`(() => {

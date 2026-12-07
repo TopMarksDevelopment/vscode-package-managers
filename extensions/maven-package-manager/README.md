@@ -34,13 +34,11 @@ _**Something wrong?**
 See the Maven dependencies of every `pom.xml` in your workspace, where each version was set, and
 update them where they are set.
 
-<img src="images/updates.png" width="400" alt="The Maven Package Manager's Updates tab: outdated artifacts from a demo pom.xml, such as log4j-core 2.14.1 and jackson-databind 2.9.10, each with its newer version and an Update button">
-<img src="images/details.png" width="400" alt="The details of log4j-core, opened from the Vulnerable tab: the advisories that affect 2.14.1, Log4Shell among them, listed by severity, and the versions on Maven Central">
-
 ## Project links
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -74,6 +72,16 @@ update them where they are set.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/maven.md) describes each tab and every rule in full.
+
+## What it looks like
+
+![The Maven Package Manager's Updates tab: outdated artifacts from a demo pom.xml, such as log4j-core 2.14.1 and jackson-databind 2.9.10, each with its newer version and an Update button](images/updates.png)
+
+_The Updates tab: every outdated artifact, with its newer version._
+
+![The details of log4j-core, opened from the Vulnerable tab: the advisories that affect 2.14.1, Log4Shell among them, listed by severity, and the versions on Maven Central](images/details.png)
+
+_An artifact with advisories: each one that affects the declared version._
 
 ## Getting started
 

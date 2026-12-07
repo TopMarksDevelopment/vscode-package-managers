@@ -34,13 +34,11 @@ _**Something wrong?**
 Browse, install, update and remove the Rust crates of every `Cargo.toml` in your workspace, through
 Cargo itself.
 
-<img src="images/updates.png" width="400" alt="The Cargo Package Manager's Updates tab: outdated crates from a demo Cargo.toml, such as tokio 1.20.0 and regex 1.5.4, each with its newer version and the new requirement an update needs">
-<img src="images/details.png" width="400" alt="The details of tokio, opened from the Vulnerable tab: the advisories that affect the locked 1.20.0, the project that declares it, and the crate's version, licence and features">
-
 ## Project links
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -72,6 +70,16 @@ Cargo itself.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/cargo.md) describes each tab and every rule in full.
+
+## What it looks like
+
+![The Cargo Package Manager's Updates tab: outdated crates from a demo Cargo.toml, such as tokio 1.20.0 and regex 1.5.4, each with its newer version and the new requirement an update needs](images/updates.png)
+
+_The Updates tab: every outdated crate, with its newer version and the requirement it needs._
+
+![The details of tokio, opened from the Vulnerable tab: the advisories that affect the locked 1.20.0, the project that declares it, and the crate's version, licence and features](images/details.png)
+
+_A crate with advisories: what affects the locked version, and the crate's details._
 
 ## Getting started
 

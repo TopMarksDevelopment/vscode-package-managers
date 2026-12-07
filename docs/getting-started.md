@@ -14,16 +14,18 @@
 3. Select **Install**. Installing a manager installs the shared container with it.
 4. Open a folder or workspace that holds one or more projects.
 
+<img align="right" width="40%" src="../extensions/package-manager-container/images/where-to-click.png" alt="Where to click: the Top Marks Package Managers icon, outlined, in the Activity Bar, and the side bar it opens, with one collapsed view per installed manager">
+
 Each manager's view is in the **Top Marks Package Managers** container in the Activity Bar. With
 more than one manager installed, the views start collapsed, so open the one you want. Drag a view or
 use **Move View** from its header menu to place it elsewhere. Run **Focus Package Manager** for that
 manager (for example **Top Marks NuGet Package Manager: Focus Package Manager**) if the view is
 hidden.
 
-<img src="../extensions/package-manager-container/images/where-to-click.png" width="360" alt="Where to click: the Top Marks Package Managers icon, outlined, in the Activity Bar, and the side bar it opens, with one collapsed view per installed manager">
-
 Until you trust the workspace, a manager runs nothing, changes nothing and sends no credential. Each
 manager's README says what it does before trust.
+
+<br clear="right">
 
 ## Install a development VSIX
 

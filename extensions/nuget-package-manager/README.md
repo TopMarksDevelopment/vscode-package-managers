@@ -34,13 +34,11 @@ _**Something wrong?**
 Browse, install, update, consolidate and remove the NuGet packages of every .NET project in your
 workspace, including projects that use central package management.
 
-<img src="images/updates.png" width="400" alt="The NuGet Package Manager's Updates tab: outdated packages from two demo .NET projects, such as Newtonsoft.Json 12.0.1 and Serilog at two versions, each with its newer version and an Update button">
-<img src="images/details.png" width="400" alt="The details of Newtonsoft.Json, opened from the Vulnerable tab: its high-severity advisory, the projects that reference it at 12.0.1, the version picker, and Update and Uninstall buttons">
-
 ## Project links
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -72,6 +70,16 @@ workspace, including projects that use central package management.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/nuget.md) describes each tab and every rule in full.
+
+## What it looks like
+
+![The NuGet Package Manager's Updates tab: outdated packages from two demo .NET projects, such as Newtonsoft.Json 12.0.1 and Serilog at two versions, each with its newer version and an Update button](images/updates.png)
+
+_The Updates tab: every outdated package across the .NET projects, with its newer version._
+
+![The details of Newtonsoft.Json, opened from the Vulnerable tab: its high-severity advisory, the projects that reference it at 12.0.1, the version picker, and Update and Uninstall buttons](images/details.png)
+
+_A package with an advisory: the projects that reference it, and the update that fixes it._
 
 ## Getting started
 

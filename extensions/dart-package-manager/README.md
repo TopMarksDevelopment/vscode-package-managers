@@ -34,13 +34,11 @@ _**Something wrong?**
 Browse, install, update and remove the Dart and Flutter dependencies of every `pubspec.yaml` in your
 workspace, through pub.
 
-<img src="images/updates.png" width="400" alt="The Dart Package Manager's Updates tab: outdated packages from a demo pubspec.yaml, such as http 0.13 and intl 0.17, each with its newer version and the constraint an update changes">
-<img src="images/details.png" width="400" alt="The details of the http package, opened from the Updates tab: its locked and newest versions, the project that depends on it, and an Update button">
-
 ## Project links
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -74,6 +72,16 @@ workspace, through pub.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/dart.md) describes each tab and every rule in full.
+
+## What it looks like
+
+![The Dart Package Manager's Updates tab: outdated packages from a demo pubspec.yaml, such as http 0.13 and intl 0.17, each with its newer version and the constraint an update changes](images/updates.png)
+
+_The Updates tab: every outdated package, with its newer version and the constraint it changes._
+
+![The details of the http package, opened from the Updates tab: its locked and newest versions, the project that depends on it, and an Update button](images/details.png)
+
+_A package's details: its versions, the project that depends on it, and the update._
 
 ## Getting started
 
