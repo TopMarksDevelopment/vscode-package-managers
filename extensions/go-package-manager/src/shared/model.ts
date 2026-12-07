@@ -96,6 +96,8 @@ export type Consolidation =
   | { readonly kind: 'unavailable'; readonly reason: string };
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   readonly baseline: string;
   /**
    * Why Install and Update cannot change this requirement, when they cannot: its project's reason,

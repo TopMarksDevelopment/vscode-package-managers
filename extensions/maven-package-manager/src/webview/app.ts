@@ -17,6 +17,11 @@ import {
   SOURCE_FILES_NOTE,
 } from '../../../../src/family/webview/sourceList';
 import { button, el } from '../../../../src/family/webview/dom';
+import {
+  chooseUpdates,
+  renderRowSelect,
+  renderSelectionActions,
+} from '../../../../src/family/webview/selection';
 import { applyDetailsAnswer, applySearchAnswer } from '../../../../src/family/webview/requests';
 import type {
   DetailsState as SharedDetailsState,
@@ -109,6 +114,8 @@ export class PackageManagerApp {
   private readonly reportFilters: ReturnType<typeof createFiltersReporter>;
   private search: SearchState | undefined;
   private selection = new Set<string>();
+  /** The artifacts chosen on Updates; checked against the list each time it is drawn. */
+  private chosenUpdates = new Set<string>();
   /** The version Install would set in the details, chosen from what Central lists. */
   private version: string | undefined;
   private readonly searchAfterPause = createDebouncer();
@@ -496,10 +503,32 @@ export class PackageManagerApp {
             this.host.post({ ids, projectUris, type: 'updatePackages' }),
         },
         this.change,
+        kind === 'updates' ? (entry) => this.renderChoice(entry) : undefined,
       ),
     );
 
     return container;
+  }
+
+  /** A row's tick box on Updates, for an artifact Update all would move. */
+  private renderChoice(entry: InstalledPackage): HTMLElement | undefined {
+    const movable = this.scopedInstalls(entry).some(
+      (install) => install.updateVersion && !install.changeBlockedReason,
+    );
+
+    return movable
+      ? renderRowSelect(
+          entry.id,
+          this.chosenUpdates.has(entry.id),
+          (checked) => this.chooseUpdates([entry.id], checked),
+          !this.change.writable,
+        )
+      : undefined;
+  }
+
+  private chooseUpdates(ids: readonly string[], selected: boolean): void {
+    chooseUpdates(this.chosenUpdates, ids, selected);
+    this.render();
   }
 
   /**
@@ -524,6 +553,15 @@ export class PackageManagerApp {
       .filter((entry) => movable.some((install) => entry.installs.includes(install)))
       .map((entry) => entry.id);
     const projectUris = [...new Set(movable.map((install) => install.projectUri))];
+    const movableIn = (chosen: readonly string[]): string[] => [
+      ...new Set(
+        movable
+          .filter((install) =>
+            packages.some((entry) => chosen.includes(entry.id) && entry.installs.includes(install)),
+          )
+          .map((install) => install.projectUri),
+      ),
+    ];
 
     const nothing = `${label} has nothing it can move: the reason is on each row.`;
 
@@ -533,6 +571,20 @@ export class PackageManagerApp {
         el(
           'span',
           { className: 'heading-actions' },
+          ...(kind === 'updates'
+            ? renderSelectionActions({
+                choosable: ids,
+                disabled: !change.writable,
+                onSelect: (chosen, selected) => this.chooseUpdates(chosen, selected),
+                onUpdateSelected: (chosen) =>
+                  this.host.post({
+                    ids: chosen,
+                    projectUris: movableIn(chosen),
+                    type: 'updatePackages',
+                  }),
+                selected: this.chosenUpdates,
+              })
+            : []),
           button(
             label,
             () =>

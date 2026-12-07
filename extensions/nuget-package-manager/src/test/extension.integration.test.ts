@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import * as vscode from 'vscode';
@@ -18,6 +18,7 @@ import type { PackageFeed, PackageVersionMetadata } from '../extension/feeds/pac
 import { PackageFeedService } from '../extension/feeds/packageFeedService';
 import type { ProviderDependencies } from '../extension/view/packageManagerViewProvider';
 import { PackageManagerViewProvider } from '../extension/view/packageManagerViewProvider';
+import { STALE_PROJECT } from '../../../../src/family/extension/knownProjects';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
 import type { ExtensionToWebviewMessage } from '../shared/messages';
 import type { PackageManagerState } from '../shared/model';
@@ -368,7 +369,11 @@ suite('Top Marks NuGet Package Manager extension', function () {
         .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools');
       assert.equal(installed?.updateVersion, '1.1.0');
 
-      await harness.provider.receive({ ids: ['Fixture.Tools'], type: 'updatePackages' });
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString()],
+        type: 'updatePackages',
+      });
       assert.match(
         await readFile(appUri.fsPath, 'utf8'),
         /Include="Fixture\.Tools" Version="1\.1\.0"/u,
@@ -383,6 +388,233 @@ suite('Top Marks NuGet Package Manager extension', function () {
       assert.equal(await readFile(appUri.fsPath, 'utf8'), original);
     } finally {
       harness.dispose();
+    }
+  });
+
+  test('updates only the project it is sent for', async () => {
+    const harness = createHarness();
+    const originals = await Promise.all(
+      [appUri, libraryUri, centralPropsUri].map(
+        async (uri) => [uri.fsPath, await readFile(uri.fsPath, 'utf8')] as const,
+      ),
+    );
+
+    try {
+      await harness.provider.refresh();
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString(), libraryUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+      assert.deepEqual(harness.fakeUi.errors, []);
+      assert.deepEqual(
+        harness
+          .lastState()
+          .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools')
+          ?.installs.map((install) => install.updateVersion),
+        ['1.1.0', '1.1.0'],
+        'Both projects are offered the update, so only the message can keep it from App.',
+      );
+
+      // Library takes its version from Directory.Packages.props; App declares its own.
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [libraryUri.toString()],
+        type: 'updatePackages',
+      });
+
+      assert.deepEqual(harness.fakeUi.errors, []);
+      assert.match(
+        await readFile(centralPropsUri.fsPath, 'utf8'),
+        /<PackageVersion Include="Fixture\.Tools" Version="1\.1\.0" \/>/u,
+      );
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.0\.0"/u,
+      );
+    } finally {
+      harness.dispose();
+      for (const [location, text] of originals) {
+        await writeFile(location, text);
+      }
+    }
+  });
+
+  test('leaves a held package alone, and updates it once released', async () => {
+    const harness = createHarness();
+    const original = await readFile(appUri.fsPath, 'utf8');
+
+    try {
+      await harness.provider.refresh();
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+      assert.equal(
+        harness
+          .lastState()
+          .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools')
+          ?.updateVersion,
+        '1.1.0',
+        'An update is offered, so only the hold can keep it from being made.',
+      );
+      await harness.provider.receive({
+        held: true,
+        id: 'fixture.tools',
+        projectUris: [appUri.toString()],
+        type: 'setHold',
+      });
+      assert.equal(
+        harness
+          .lastState()
+          .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools')?.installs[0]
+          ?.held,
+        'here',
+      );
+
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString()],
+        type: 'updatePackages',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.0\.0"/u,
+      );
+
+      // From a Consolidate or Updates row's details, the install is that row's change: held.
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        origin: 'consolidate',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.1.0',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.0\.0"/u,
+      );
+      assert.match(harness.fakeUi.information.at(-1) ?? '', /is held in the chosen projects/u);
+
+      // A version chosen anywhere else is an explicit choice, which a hold does not stop.
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.1.0',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.1\.0"/u,
+      );
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+
+      await harness.provider.receive({
+        held: false,
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'setHold',
+      });
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString()],
+        type: 'updatePackages',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.1\.0"/u,
+      );
+      assert.deepEqual(harness.fakeUi.errors, []);
+    } finally {
+      harness.dispose();
+      await writeFile(appUri.fsPath, original);
+    }
+  });
+
+  test('asks before one update that writes to several projects, and writes nothing when cancelled', async () => {
+    const harness = createHarness();
+    const originals = await Promise.all(
+      [appUri, libraryUri, centralPropsUri].map(
+        async (uri) => [uri.fsPath, await readFile(uri.fsPath, 'utf8')] as const,
+      ),
+    );
+
+    try {
+      await harness.provider.refresh();
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString(), libraryUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+      assert.deepEqual(harness.fakeUi.errors, []);
+      assert.equal(harness.fakeUi.confirmations.length, 1, 'an install into two projects asks');
+      const installed = await Promise.all(
+        [appUri, libraryUri, centralPropsUri].map((uri) => readFile(uri.fsPath, 'utf8')),
+      );
+
+      // One package to one version is a single operation, yet it writes App and the props file.
+      harness.fakeUi.confirmAnswer = false;
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString(), libraryUri.toString()],
+        type: 'updatePackages',
+      });
+
+      assert.deepEqual(harness.fakeUi.errors, []);
+      assert.equal(harness.fakeUi.confirmations.length, 2);
+      assert.match(harness.fakeUi.confirmations[1] ?? '', /App\.csproj/u);
+      assert.match(harness.fakeUi.confirmations[1] ?? '', /Directory\.Packages\.props/u);
+      assert.deepEqual(
+        await Promise.all(
+          [appUri, libraryUri, centralPropsUri].map((uri) => readFile(uri.fsPath, 'utf8')),
+        ),
+        installed,
+      );
+    } finally {
+      harness.dispose();
+      for (const [location, text] of originals) {
+        await writeFile(location, text);
+      }
+    }
+  });
+
+  test('changes nothing, and says so, when one of the projects is not known', async () => {
+    const harness = createHarness();
+    const original = await readFile(appUri.fsPath, 'utf8');
+
+    try {
+      await harness.provider.refresh();
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+      const installed = await readFile(appUri.fsPath, 'utf8');
+
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [
+          appUri.toString(),
+          vscode.Uri.file(path.join(path.dirname(appUri.fsPath), 'Gone.csproj')).toString(),
+        ],
+        type: 'updatePackages',
+      });
+
+      assert.deepEqual(harness.fakeUi.errors, [STALE_PROJECT]);
+      assert.equal(await readFile(appUri.fsPath, 'utf8'), installed);
+    } finally {
+      harness.dispose();
+      await writeFile(appUri.fsPath, original);
     }
   });
 

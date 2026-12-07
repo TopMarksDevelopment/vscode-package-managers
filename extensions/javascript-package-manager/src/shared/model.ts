@@ -28,7 +28,14 @@ export interface ProjectSummary {
   readonly name: string;
   readonly packages: readonly DependencyReference[];
   readonly relativePath: string;
+  /**
+   * The folder of the nearest lockfile above the project, which workspace members share: an install
+   * in one member can move what the lock resolves for another. Absent when there is none.
+   */
+  readonly lockDirectory?: string;
   readonly uri: string;
+  /** `engines.vscode` as the manifest writes it, when it has one; it caps `@types/vscode`. */
+  readonly vscodeEngine?: string;
   /** Why this project's dependencies cannot be changed from here, when they cannot. */
   readonly writeBlockedReason?: string;
 }
@@ -40,10 +47,14 @@ export interface PackageVulnerability {
 }
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   /** The version compared against registry data: the one installed, else the range's lowest version. */
   readonly baseline?: string;
   /** `range` only when the range names one version outright; no other range gives a baseline. */
   readonly baselineSource?: 'installed' | 'lockfile' | 'range';
+  /** Why Consolidate leaves this install where it is, when the target is not allowed here. */
+  readonly consolidateBlockedReason?: string;
   /**
    * What Consolidate lines projects up by: the baseline, else the lowest version the range permits.
    * It says what is declared, not what is installed, so nothing is checked against it.
@@ -55,6 +66,11 @@ export interface PackageInstall {
   readonly range: string;
   readonly removeBlockedReason?: string;
   readonly updateBlockedReason?: string;
+  /**
+   * Why a newer version is not offered: it needs a later VS Code than the project's
+   * `engines.vscode` allows. Said whether or not an older update is offered in its place.
+   */
+  readonly updateCapNote?: string;
   /** A newer version that this dependency can be updated to. */
   readonly updateVersion?: string;
   readonly vulnerabilities: readonly PackageVulnerability[];
@@ -127,6 +143,11 @@ export interface SearchResultItem {
 
 export interface PackageVersionSummary {
   readonly deprecated: boolean;
+  /**
+   * For `@types/vscode`, the VS Code a version needs (`major.minor`) when that is later than a
+   * project's `engines.vscode` allows. The version is still listed, marked, so it can be chosen.
+   */
+  readonly needsVsCode?: string;
   readonly prerelease: boolean;
   readonly tags: readonly string[];
   readonly version: string;
@@ -145,6 +166,8 @@ export interface PackageVersionDetails {
 }
 
 export interface PackageDetails {
+  /** The most restrictive `engines.vscode` among the projects, for a marked `@types/vscode` version. */
+  readonly engineLimit?: { readonly allows: string; readonly project: string };
   readonly id: string;
   readonly selected?: PackageVersionDetails;
   /** Registry versions, newest first. */

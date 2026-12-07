@@ -158,6 +158,7 @@ function renderVersionPicker(model: DetailsModel, actions: DetailsActions): HTML
       ...version.tags,
       declared.has(version.version) ? 'installed' : undefined,
       version.deprecated ? 'deprecated' : undefined,
+      version.needsVsCode ? `needs VS Code ${version.needsVsCode}` : undefined,
     ].filter(Boolean);
     const option = el(
       'option',
@@ -168,7 +169,24 @@ function renderVersionPicker(model: DetailsModel, actions: DetailsActions): HTML
     select.append(option);
   }
 
-  return el('label', { className: 'version-picker' }, el('span', {}, 'Version'), select);
+  const chosen = versions.find((version) => version.version === model.version);
+  const limit = model.data?.engineLimit;
+  const picker = el('label', { className: 'version-picker' }, el('span', {}, 'Version'), select);
+
+  // An option's own text is easy to miss once the list is closed, so a chosen version that needs a
+  // later VS Code than a project allows is said under the picker too. It stays choosable.
+  return chosen?.needsVsCode && limit
+    ? el(
+        'div',
+        {},
+        picker,
+        el(
+          'p',
+          { attributes: { role: 'note' }, className: 'notice warning' },
+          `${chosen.version} needs VS Code ${chosen.needsVsCode}; engines.vscode in ${limit.project} allows ${limit.allows}.`,
+        ),
+      )
+    : picker;
 }
 
 function renderProjects(model: DetailsModel, actions: DetailsActions): HTMLElement {
@@ -191,6 +209,7 @@ function renderProjects(model: DetailsModel, actions: DetailsActions): HTMLEleme
           ...new Set([
             project.writeBlockedReason,
             ...installs.map((install) => install.updateBlockedReason),
+            ...installs.map((install) => install.updateCapNote),
             ...(installs.length > 0 ? [model.installed?.vulnerabilityCheckGap] : []),
           ]),
         ].filter((reason): reason is string => reason !== undefined);

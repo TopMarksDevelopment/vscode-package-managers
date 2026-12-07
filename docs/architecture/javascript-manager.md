@@ -67,6 +67,27 @@ would report advisories that the installed version has fixed and offer updates t
 in use. Consolidate is the one place that uses it, because it compares what each project declares,
 not what is installed.
 
+### `@types/vscode` and `engines.vscode`
+
+A VS Code extension declares the oldest VS Code it runs on in `engines.vscode`, and `@types/vscode`
+follows VS Code's own versions. Types for a later VS Code describe API that the oldest supported one
+lacks, so code written against them compiles and then fails there. So for `@types/vscode` alone,
+each project is held to its own engine (`vscodeTypesCeiling` and `withinCeiling` in `versions.ts`):
+
+- **The ceiling is the lowest version the range admits, by major and minor.** `^1.116.0` allows
+  `@types/vscode` up to any `1.116.x`, and nothing from `1.117.0` (a `1.117.0` prerelease included).
+- **An update is the newest version within it.** When a newer one exists above it, the row and the
+  details say which, what VS Code it needs and what the engine allows. When nothing newer is within
+  it, no update is offered, and the reason is still shown.
+- **No `engines.vscode`: no cap.** The project is not an extension.
+- **An `engines.vscode` that cannot be read blocks the change**, with the reason: anything but a
+  version range with a lowest version above `0.0` (`*`, `latest`, an empty string or not a string at
+  all). Guessing would offer exactly what the cap is for.
+- **Consolidate leaves out a project whose engine is below the target**, and says why.
+- **The details list every version**, marking those above the most restrictive project's engine
+  (`needs VS Code 1.120`) and saying so under the picker when one is chosen. An explicit choice is
+  still allowed.
+
 ## Registries and credentials
 
 The manager reads the registries npm would use from `.npmrc` files: the user's own (`~/.npmrc`, or

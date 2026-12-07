@@ -8,6 +8,13 @@ updates:
       development-dependencies:
         dependency-type: development
     open-pull-requests-limit: 10
+    ignore:
+      # Types newer than the engines.vscode floor let code use APIs that floor lacks; see engines.vscode.
+      - dependency-name: '@types/vscode'
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
+      # typescript-eslint's parser supports TypeScript <6.1.0 only. Remove this once it supports 7.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

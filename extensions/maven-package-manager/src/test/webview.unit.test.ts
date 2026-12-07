@@ -570,6 +570,26 @@ describe('Maven PackageManagerApp', () => {
       });
     });
 
+    it('sends the chosen artifacts with Update selected', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: checked(), type: 'state' });
+
+      assert.equal(
+        harness.document
+          .querySelector('[data-key="select:com.google.guava:guava"]')
+          ?.getAttribute('aria-label'),
+        // group:artifact, since two groups can publish an artifact of one name.
+        'Select com.google.guava:guava',
+      );
+      click(harness, '[data-key="select:com.google.guava:guava"]');
+      click(harness, '[data-key="update-selected"]');
+      assert.deepEqual(harness.posted.at(-1), {
+        ids: ['com.google.guava:guava'],
+        projectUris: [LIB.uri],
+        type: 'updatePackages',
+      });
+    });
+
     it('lists what has a vulnerability, with its severity mark', () => {
       const harness = mount({ projectFilter: '', query: '', tab: 'vulnerable' });
       harness.app.handleMessage({ state: checked(), type: 'state' });

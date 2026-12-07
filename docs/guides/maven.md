@@ -66,6 +66,9 @@ files it changes are `pom.xml` files in your workspace, with its own editor, whe
   name as they do in Maven. Its other arguments (`-s`, `-P` and the rest) are not read or followed.
 - **Readable in every built-in theme**, with the layout, colours and controls the other managers
   share.
+- **Choose updates.** Tick rows on **Updates** and use **Update selected**; see
+  [Choosing updates and holding packages](../architecture/package-manager-family.md#choosing-updates-and-holding-packages).
+  Holding a package is not in the Maven manager yet; it comes in a later release.
 
 The filter button in the view's title bar, beside Refresh, hides the filter box and the project
 picker, or shows them again. The project picker appears when the workspace has more than one

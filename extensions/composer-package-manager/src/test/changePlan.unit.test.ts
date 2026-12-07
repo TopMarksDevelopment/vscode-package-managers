@@ -12,6 +12,7 @@ import { buildInstalledPackages } from '../extension/installedPackages';
 import type { PackageLookup } from '../extension/lookups';
 import type { ProjectSummary } from '../shared/model';
 import { dependency, locked, projectOf } from './support/projects';
+import { storeHolding } from '../../../../src/family/test/support/holdStorage';
 
 const found = (...versions: string[]): PackageLookup => ({
   releases: versions.map((version) => ({ keywords: [], license: [], requirements: [], version })),
@@ -786,5 +787,72 @@ describe('planConsolidate', () => {
         steps: [],
       },
     );
+  });
+});
+
+/*
+ * Holds, as the host plans with them: Update all, Update selected, a row's Update and Consolidate
+ * all plan from `HoldStore.without` over the packages. A Composer project shares no lock.
+ */
+describe('holds, as the host plans with them', () => {
+  const app = projectOf('app', [locked('acme/one', '1.2.0', { constraint: '^1.2' })]);
+  const lib = projectOf('lib', [locked('acme/one', '1.6.1', { constraint: '^1.6' })]);
+  const projects = [app, lib];
+  const lookups = { 'acme/one': found('1.2.0', '1.6.1', '1.7.0') };
+
+  async function free(heldIn: readonly ProjectSummary[]) {
+    const store = await storeHolding(
+      (name) => name.toLowerCase(),
+      'ACME/one',
+      heldIn.map((project) => project.uri),
+    );
+    return store.without(packagesFor(projects, lookups));
+  }
+
+  it('plans no update of a held package, from Update all, Update selected or its row', async () => {
+    const packages = await free([app]);
+
+    for (const lockOnly of [true, false]) {
+      const request = { ids: ['acme/one'], lockOnly, projects, projectUris: [app.uri] };
+      assert.ok(
+        planUpdate({ ...request, packages: packagesFor(projects, lookups) }).steps.length > 0,
+        'unheld, it moves',
+      );
+      assert.deepEqual(planUpdate({ ...request, packages }).steps, []);
+    }
+  });
+
+  it('updates the package in a project it is not held in', async () => {
+    const plan = planUpdate({
+      ids: ['acme/one'],
+      lockOnly: true,
+      packages: await free([app]),
+      projects,
+      projectUris: [app.uri, lib.uri],
+    });
+
+    assert.deepEqual(
+      plan.steps.map((step) => step.project.name),
+      ['lib'],
+    );
+  });
+
+  it('plans no Consolidate of a held package', async () => {
+    const request = { ids: ['acme/one'], projects, projectUris: [app.uri] };
+
+    assert.ok(planConsolidate({ ...request, packages: packagesFor(projects) }).steps.length > 0);
+    assert.deepEqual(planConsolidate({ ...request, packages: await free([app]) }).steps, []);
+  });
+
+  it('still installs a version chosen in the details: that is an explicit choice', () => {
+    const plan = planInstall({
+      id: 'acme/one',
+      packages: packagesFor(projects),
+      projects,
+      projectUris: [app.uri],
+      version: '1.7.0',
+    });
+
+    assert.equal(plan.steps.length, 1);
   });
 });

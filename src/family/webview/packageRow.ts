@@ -24,6 +24,8 @@ export interface PackageRow {
   readonly downloads?: number | undefined;
   /** Shown for search results, where several sources can offer the same ID. */
   readonly feedName?: string | undefined;
+  /** Held in every project the row speaks for: left out of bulk updates, said with a badge. */
+  readonly held?: boolean | undefined;
   readonly highestSeverity?: Severity | undefined;
   readonly iconUri?: string | undefined;
   readonly id: string;
@@ -81,6 +83,7 @@ export function renderPackageRow(
   row: PackageRow,
   open: () => void,
   action?: HTMLElement,
+  select?: HTMLElement,
 ): HTMLElement {
   const main = el(
     'button',
@@ -102,12 +105,17 @@ export function renderPackageRow(
       row.uncheckedReason ? statusMark('question', 'unchecked', row.uncheckedReason) : undefined,
       row.issue ? statusMark('error', 'issue', row.issue) : undefined,
       row.projects.length > 0 ? projectCount(row.projects) : undefined,
+      row.held ? badge('Held', 'held') : undefined,
     ),
     el('span', { className: 'package-description' }, row.description ?? ''),
     el('span', { className: 'package-footer' }, publisherLine(row), versionLine(row)),
   );
 
-  return el('li', { className: action ? 'package-row with-action' : 'package-row' }, main, action);
+  const className = ['package-row', action ? 'with-action' : '', select ? 'selectable' : '']
+    .filter(Boolean)
+    .join(' ');
+
+  return el('li', { className }, select, main, action);
 }
 
 function vulnerabilityMark(severity: Severity, count: number): HTMLElement {

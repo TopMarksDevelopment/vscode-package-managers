@@ -13,6 +13,10 @@ import {
   findUpdate,
   floorOf,
   isRegistryRange,
+  VSCODE_TYPES,
+  vscodeTypesCeiling,
+  vscodeVersionOf,
+  withinCeiling,
 } from './versions';
 
 /** What the registry reported for one package name. */
@@ -67,7 +71,7 @@ function buildPackage(
   lookup: PackageLookup | undefined,
   includePrerelease: boolean,
 ): InstalledPackage {
-  const installs = entries.map(({ index, project }) =>
+  const built = entries.map(({ index, project }) =>
     buildInstall(
       project,
       project.packages[index] as ProjectSummary['packages'][number],
@@ -75,6 +79,8 @@ function buildPackage(
       includePrerelease,
     ),
   );
+  const installs =
+    name === VSCODE_TYPES ? withEngineLimits(built, entries, consolidationTarget(built)) : built;
   const updates = installs.flatMap((install) =>
     install.updateVersion ? [install.updateVersion] : [],
   );
@@ -129,11 +135,24 @@ function buildInstall(
     : reference.kind === 'peer'
       ? 'Peer dependencies are edited in package.json.'
       : undefined;
+  const engine =
+    reference.name === VSCODE_TYPES ? vscodeTypesCeiling(project.vscodeEngine) : undefined;
   const updateBlocked =
-    blocked ?? (registryRange ? undefined : `${reference.range} is not a registry version range.`);
-  const updateVersion =
-    baseline && !updateBlocked && lookup?.status === 'found'
+    blocked ??
+    (registryRange ? undefined : `${reference.range} is not a registry version range.`) ??
+    engine?.invalid;
+  const checkable = baseline && !updateBlocked && lookup?.status === 'found';
+  const updateVersion = checkable
+    ? findUpdate(baseline.version, lookup.versions, includePrerelease, engine?.ceiling)
+    : undefined;
+  // What would be offered without the engine's cap: said when it is newer than what is offered.
+  const uncapped =
+    checkable && engine?.ceiling
       ? findUpdate(baseline.version, lookup.versions, includePrerelease)
+      : undefined;
+  const updateCapNote =
+    uncapped && engine?.ceiling && uncapped !== updateVersion
+      ? `${VSCODE_TYPES} ${uncapped} needs VS Code ${vscodeVersionOf(uncapped)}; engines.vscode in ${project.name} allows ${engine.ceiling.allows}, so ${updateVersion ? `${updateVersion} is offered instead` : 'no update is offered'}.`
       : undefined;
   const vulnerabilities = baseline ? (lookup?.advisories?.get(baseline.version) ?? []) : [];
   const declaredVersion = baseline?.version ?? floorOf(reference.range);
@@ -148,8 +167,35 @@ function buildInstall(
     ...(declaredVersion ? { declaredVersion } : {}),
     ...(blocked ? { removeBlockedReason: blocked } : {}),
     ...(updateBlocked ? { updateBlockedReason: updateBlocked } : {}),
+    ...(updateCapNote ? { updateCapNote } : {}),
     ...(updateVersion ? { updateVersion } : {}),
   };
+}
+
+/**
+ * A project whose `engines.vscode` allows an older VS Code than the version the package is
+ * consolidated on is not moved to it: those types would describe API its oldest VS Code lacks.
+ */
+function withEngineLimits(
+  installs: readonly PackageInstall[],
+  entries: readonly { project: ProjectSummary }[],
+  target: string | undefined,
+): PackageInstall[] {
+  return installs.map((install, index) => {
+    const project = entries[index]?.project;
+    const { ceiling } = vscodeTypesCeiling(project?.vscodeEngine);
+
+    return target &&
+      ceiling &&
+      project &&
+      install.declaredVersion !== target &&
+      !withinCeiling(target, ceiling)
+      ? {
+          ...install,
+          consolidateBlockedReason: `${VSCODE_TYPES} ${target} needs VS Code ${vscodeVersionOf(target)}; engines.vscode in ${project.name} allows ${ceiling.allows}.`,
+        }
+      : install;
+  });
 }
 
 /**

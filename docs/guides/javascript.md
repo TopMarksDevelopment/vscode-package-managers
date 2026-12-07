@@ -22,17 +22,27 @@ made, which program runs, and how registries and credentials are handled. Start 
   stays where a project already declares it; the chevron joined to Install offers **as a dev
   dependency** and **as an optional dependency**, for the selected projects that do not declare the
   package yet.
+- **`@types/vscode` follows `engines.vscode`.** In an extension project, an update never goes past
+  the oldest VS Code its `engines.vscode` allows (`^1.116.0` allows `1.116.x`), and the row says
+  when a newer version needs a later VS Code. An `engines.vscode` that is not a version range blocks
+  the update until it is fixed. The details still list every version, marked, for an explicit
+  choice.
 - **Sources** lists the registries your `.npmrc` configures, and adds or removes them.
 - **Readable in every built-in theme.** Text, icons and the edges of fields and checkboxes are
   checked against WCAG 2.2 level AA contrast in all eight of VS Code's built-in themes, including
   both high-contrast themes, by [an audit](../standards/testing.md#contrast-and-layout-audit) that
   renders the real views in the real themes. The views have no colours of their own, so they follow
   any theme you install, Marketplace themes included.
+- **Choose updates, or hold a package.** Tick rows on **Updates** and use **Update selected**, or
+  **Hold** a package in its details to keep it out of every bulk update and its own **Update**; see
+  [Choosing updates and holding packages](../architecture/package-manager-family.md#choosing-updates-and-holding-packages).
 
 The filter button in the view's title bar, beside Refresh, hides the search box, the project picker
 and **Include prerelease**, or shows them again. Hiding forgets the text in the search box, and
 keeps the project and pre-release choices you made; Browse always has its search box and **Include
-prerelease**. The project picker appears when the workspace has more than one project.
+prerelease**. The project picker appears when the workspace has more than one project. With a
+project picked, **Update**, **Update all**, **Consolidate** and **Consolidate all** change only that
+project.
 
 Projects are every `package.json` outside build output (`out`, `dist`, `build`, `.next`, `.nuxt`,
 `coverage`),

@@ -17,6 +17,15 @@ import {
   renderInfoButton,
 } from '../../../../src/family/webview/disclosure';
 import { button, el } from '../../../../src/family/webview/dom';
+import {
+  allHeld,
+  chooseUpdates,
+  heldReason,
+  renderDetailsHold,
+  renderRowSelect,
+  renderSelectionActions,
+  withHoldControl,
+} from '../../../../src/family/webview/selection';
 import { applyDetailsAnswer, applySearchAnswer } from '../../../../src/family/webview/requests';
 import type {
   DetailsState as SharedDetailsState,
@@ -115,6 +124,8 @@ export class PackageManagerApp {
   private search: SearchState | undefined;
   private readonly searchAfterPause = createDebouncer();
   private selection = new Set<string>();
+  /** The modules chosen on Updates; checked against the list each time it is drawn. */
+  private chosenUpdates = new Set<string>();
   private state: PackageManagerState | undefined;
   private readonly tabStrip = createTabStripState();
   private readonly toolbar: HTMLElement;
@@ -330,11 +341,11 @@ export class PackageManagerApp {
 
   /** Why one install cannot be updated from the list, or undefined. */
   private updateBlock = (install: PackageInstall): string | undefined =>
-    install.changeBlockedReason ?? install.updateBlockedReason;
+    heldReason(install.held) ?? install.changeBlockedReason ?? install.updateBlockedReason;
 
   /** Why one marked install cannot be moved to the target version, or undefined. */
   private consolidateBlock = (install: PackageInstall): string | undefined =>
-    consolidationBlock(install, undefined);
+    heldReason(install.held) ?? consolidationBlock(install, undefined);
 
   /** Listed only when a project in scope has something to move, so a filter never shows a no-op. */
   private isConsolidationCandidate(entry: InstalledPackage): boolean {
@@ -497,9 +508,30 @@ export class PackageManagerApp {
         this.change,
         this.updateBlock,
         this.consolidateBlock,
+        kind === 'updates' ? (entry) => this.renderChoice(entry) : undefined,
       ),
     );
     return container;
+  }
+
+  /** A row's tick box on Updates, for a module Update all would move; none for a held one. */
+  private renderChoice(entry: InstalledPackage): HTMLElement | undefined {
+    const installs = this.scopedInstalls(entry).filter((install) => install.updateVersion);
+    const movable = installs.some((install) => !install.pseudo && !this.updateBlock(install));
+
+    return movable && !allHeld(installs)
+      ? renderRowSelect(
+          entry.id,
+          this.chosenUpdates.has(entry.id),
+          (checked) => this.chooseUpdates([entry.id], checked),
+          !this.change.writable,
+        )
+      : undefined;
+  }
+
+  private chooseUpdates(ids: readonly string[], selected: boolean): void {
+    chooseUpdates(this.chosenUpdates, ids, selected);
+    this.render();
   }
 
   /**
@@ -519,6 +551,19 @@ export class PackageManagerApp {
     const nothingToMove = movable.length === 0;
     const change = this.change;
     const { writable } = change;
+    // A module can be chosen when Update all would move it; a held one cannot (see holds.ts).
+    const movableIn = (ids: ReadonlySet<string>): string[] => [
+      ...new Set(
+        movable
+          .filter((install) =>
+            packages.some((entry) => ids.has(entry.id) && entry.installs.includes(install)),
+          )
+          .map((install) => install.projectUri),
+      ),
+    ];
+    const choosable = packages
+      .filter((entry) => this.scopedInstalls(entry).some((install) => movable.includes(install)))
+      .map((entry) => entry.id);
     const none = 'Update all has nothing it can move: every update here cannot be taken now.';
     const blocked = `${formatCount(staying, 'update cannot', 'updates cannot')} be taken now, so Update all leaves ${staying === 1 ? 'it' : 'them'}. The reason is on each row.`;
     const pins = `${formatCount(pinned, 'update is', 'updates are')} for a requirement pinned to a commit, which is a choice, so Update all leaves ${pinned === 1 ? 'it' : 'them'}. Use the row's own Update.`;
@@ -547,6 +592,19 @@ export class PackageManagerApp {
         el(
           'span',
           { className: 'heading-actions' },
+          ...renderSelectionActions({
+            choosable,
+            disabled: !writable,
+            onSelect: (ids, selected) => this.chooseUpdates(ids, selected),
+            onUpdateSelected: (ids) =>
+              this.host.post({
+                all: true,
+                ids,
+                projectUris: movableIn(new Set(ids)),
+                type: 'updatePackages',
+              }),
+            selected: this.chosenUpdates,
+          }),
           message
             ? renderInfoButton({
                 ...note,
@@ -562,13 +620,7 @@ export class PackageManagerApp {
             () =>
               this.host.post({
                 all: true,
-                ids: packages
-                  .filter((entry) =>
-                    this.scopedInstalls(entry).some(
-                      (install) => install.updateVersion && !install.pseudo,
-                    ),
-                  )
-                  .map((entry) => entry.id),
+                ids: choosable,
                 projectUris: [...new Set(movable.map((install) => install.projectUri))],
                 type: 'updatePackages',
               }),
@@ -750,7 +802,17 @@ export class PackageManagerApp {
 
   private renderDetails(state: PackageManagerState, details: DetailsState): HTMLElement {
     const installed = state.packages.find((entry) => entry.id === details.id);
+    const shown = installed ? this.scopedInstalls(installed) : [];
+    const hold = renderDetailsHold(details.id, shown, (message) => this.host.post(message));
 
+    return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
+  }
+
+  private renderDetailsSection(
+    state: PackageManagerState,
+    details: DetailsState,
+    installed: InstalledPackage | undefined,
+  ): HTMLElement {
     return renderDetails(
       {
         advisoriesOpen: this.disclosures.isOpen('advisories'),

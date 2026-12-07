@@ -90,6 +90,18 @@ const REACT = installedPackage({
   ranges: ['^18.0.0'],
 });
 
+function installFor(project: ProjectSummary): InstalledPackage['installs'][number] {
+  return {
+    baseline: '1.0.0',
+    baselineSource: 'lockfile',
+    kind: 'runtime',
+    projectName: project.name,
+    projectUri: project.uri,
+    range: '^1.0.0',
+    vulnerabilities: [],
+  };
+}
+
 function state(overrides: Partial<PackageManagerState> = {}): PackageManagerState {
   return {
     includePrerelease: false,
@@ -217,7 +229,135 @@ describe('JavaScript PackageManagerApp', () => {
     harness.app.handleMessage({ state: state(), type: 'state' });
     (harness.document.querySelector('[data-key="update-all"]') as HTMLButtonElement).click();
 
-    assert.deepEqual(harness.posted.at(-1), { ids: ['axios'], type: 'updatePackages' });
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri, API.uri],
+      type: 'updatePackages',
+    });
+  });
+
+  it('sends only the picked project with Update all and a row Update', () => {
+    const harness = mount({ projectFilter: WEB.uri, query: '', tab: 'updates' });
+    harness.app.handleMessage({ state: state(), type: 'state' });
+    (harness.document.querySelector('[data-key="update-all"]') as HTMLButtonElement).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri],
+      type: 'updatePackages',
+    });
+
+    (harness.document.querySelector('[data-key="update:axios"]') as HTMLButtonElement).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri],
+      type: 'updatePackages',
+    });
+  });
+
+  describe('choosing updates and holding packages', () => {
+    const HELD_AXIOS: InstalledPackage = {
+      ...AXIOS,
+      installs: AXIOS.installs.map((install) => ({ ...install, held: 'here' as const })),
+    };
+    const LODASH = installedPackage({
+      id: 'lodash',
+      installs: [{ ...installFor(WEB), updateVersion: '4.17.21' }],
+      updateVersion: '4.17.21',
+    });
+
+    it('sends only the chosen packages with Update selected', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [AXIOS, LODASH] }), type: 'state' });
+
+      assert.equal(
+        harness.document.querySelector('[data-key="select:lodash"]')?.getAttribute('aria-label'),
+        'Select lodash',
+      );
+      (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).click();
+      (harness.document.querySelector('[data-key="update-selected"]') as HTMLButtonElement).click();
+
+      assert.deepEqual(harness.posted.at(-1), {
+        ids: ['lodash'],
+        projectUris: [WEB.uri, API.uri],
+        type: 'updatePackages',
+      });
+    });
+
+    it('keeps a tick on a row a filter hides, but sends and counts only the rows shown', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [AXIOS, LODASH] }), type: 'state' });
+      const query = harness.document.querySelector<HTMLInputElement>('[data-key="query"]');
+      const typed = (text: string): void => {
+        const view = harness.document.defaultView;
+        assert.ok(query && view);
+        query.value = text;
+        query.dispatchEvent(new view.Event('input'));
+      };
+      const updateSelected = (): HTMLButtonElement =>
+        harness.document.querySelector('[data-key="update-selected"]') as HTMLButtonElement;
+
+      (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).click();
+      (harness.document.querySelector('[data-key="select:axios"]') as HTMLInputElement).click();
+      typed('axios');
+
+      assert.equal(harness.document.querySelector('[data-key="select:lodash"]'), null);
+      assert.equal(updateSelected().textContent, 'Update selected (1)');
+      updateSelected().click();
+      assert.deepEqual((harness.posted.at(-1) as { ids?: string[] }).ids, ['axios']);
+
+      typed('');
+      assert.equal(
+        (harness.document.querySelector('[data-key="select:lodash"]') as HTMLInputElement).checked,
+        true,
+      );
+      assert.equal(updateSelected().textContent, 'Update selected (2)');
+    });
+
+    it('marks a held package, gives it no tick box, disables its Update with the reason, and leaves it out of Update all', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({
+        state: state({ packages: [HELD_AXIOS, LODASH] }),
+        type: 'state',
+      });
+
+      assert.equal(harness.document.querySelector('[data-key="select:axios"]'), null);
+      assert.equal(
+        (harness.document.querySelector('[data-key="update:axios"]') as HTMLButtonElement).disabled,
+        true,
+      );
+      assert.equal(
+        harness.document.querySelector('[data-key="updates:axios"] .badge.held')?.textContent,
+        'Held',
+      );
+      assert.match(texts(harness, '.row-note')[0] ?? '', /^Held: Update all, Update selected/u);
+
+      (harness.document.querySelector('[data-key="update-all"]') as HTMLButtonElement).click();
+      assert.deepEqual(harness.posted.at(-1), {
+        ids: ['lodash'],
+        projectUris: [WEB.uri, API.uri],
+        type: 'updatePackages',
+      });
+    });
+
+    it('holds and releases from the details, for the projects shown', () => {
+      const harness = mount({
+        projectFilter: WEB.uri,
+        query: '',
+        selectedId: 'axios',
+        tab: 'installed',
+      });
+      harness.app.handleMessage({ state: state(), type: 'state' });
+      (harness.document.querySelector('[data-key="details-hold"]') as HTMLButtonElement).click();
+
+      assert.deepEqual(harness.posted.at(-1), {
+        held: true,
+        id: 'axios',
+        projectUris: [WEB.uri],
+        type: 'setHold',
+      });
+    });
   });
 
   it('consolidates from the Consolidate tab', () => {
@@ -227,7 +367,136 @@ describe('JavaScript PackageManagerApp', () => {
       harness.document.querySelector('[data-key="consolidate-package:axios"]') as HTMLButtonElement
     ).click();
 
-    assert.deepEqual(harness.posted.at(-1), { ids: ['axios'], type: 'consolidatePackages' });
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [WEB.uri, API.uri],
+      type: 'consolidatePackages',
+    });
+  });
+
+  it('lists a package under Consolidate only where the chosen project is off the target', () => {
+    // left-pad is on the target in api and behind it in web: picking api leaves nothing to move.
+    const leftPad = installedPackage({
+      consolidationNeeded: true,
+      consolidationVersion: '1.2.0',
+      id: 'left-pad',
+      installs: [
+        { ...installFor(API), declaredVersion: '1.2.0' },
+        { ...installFor(WEB), declaredVersion: '1.0.0' },
+      ],
+    });
+    const onTarget = mount({ projectFilter: API.uri, query: '', tab: 'consolidate' });
+    onTarget.app.handleMessage({ state: state({ packages: [leftPad] }), type: 'state' });
+
+    assert.equal(
+      onTarget.document.querySelector('[data-key="consolidate-package:left-pad"]'),
+      null,
+    );
+    assert.equal(onTarget.document.querySelector('[data-key="consolidate-all"]'), null);
+
+    const behind = mount({ projectFilter: WEB.uri, query: '', tab: 'consolidate' });
+    behind.app.handleMessage({ state: state({ packages: [leftPad] }), type: 'state' });
+
+    assert.ok(behind.document.querySelector('[data-key="consolidate-package:left-pad"]'));
+  });
+
+  it('disables Consolidate for a project whose engines.vscode is below the target, saying why', () => {
+    const reason = '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in web allows 1.116.';
+    const types = installedPackage({
+      consolidationNeeded: true,
+      consolidationVersion: '1.120.0',
+      id: '@types/vscode',
+      installs: [
+        { ...installFor(API), declaredVersion: '1.120.0', kind: 'development' },
+        {
+          ...installFor(WEB),
+          consolidateBlockedReason: reason,
+          declaredVersion: '1.110.0',
+          kind: 'development',
+        },
+      ],
+    });
+    const harness = mount({ projectFilter: WEB.uri, query: '', tab: 'consolidate' });
+    harness.app.handleMessage({ state: state({ packages: [types] }), type: 'state' });
+    const action = harness.document.querySelector<HTMLButtonElement>(
+      '[data-key="consolidate-package:@types/vscode"]',
+    );
+
+    assert.equal(action?.disabled, true);
+    assert.equal(action?.title, '');
+    assert.deepEqual(texts(harness, '.row-note'), [reason]);
+  });
+
+  it('disables Consolidate, saying why on the row, when nothing off the target can move', () => {
+    const linked = installedPackage({
+      consolidationNeeded: true,
+      consolidationVersion: '1.2.0',
+      id: 'left-pad',
+      installs: [
+        { ...installFor(API), declaredVersion: '1.2.0' },
+        {
+          ...installFor(WEB),
+          declaredVersion: '1.0.0',
+          updateBlockedReason: 'file:../left-pad is not a registry version range.',
+        },
+      ],
+    });
+    const harness = mount({ projectFilter: WEB.uri, query: '', tab: 'consolidate' });
+    harness.app.handleMessage({ state: state({ packages: [linked] }), type: 'state' });
+    const action = harness.document.querySelector<HTMLButtonElement>(
+      '[data-key="consolidate-package:left-pad"]',
+    );
+
+    assert.equal(action?.disabled, true);
+    assert.equal(action?.title, '');
+    assert.match(
+      texts(harness, '.row-note')[0] ?? '',
+      /file:\.\.\/left-pad is not a registry version range/u,
+    );
+  });
+
+  it('offers no bulk change, and says why, past the projects a message may name', () => {
+    const many = Array.from({ length: 1001 }, (_, index) => ({
+      ...WEB,
+      name: `p${String(index)}`,
+      uri: `file:///p${String(index)}/package.json`,
+    }));
+    const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+    harness.app.handleMessage({ state: state({ projects: [WEB, API, ...many] }), type: 'state' });
+    const posted = harness.posted.length;
+
+    assert.match(
+      harness.document.body.textContent ?? '',
+      /at most 1,000 projects\. Pick a project/u,
+    );
+    const updateAll = harness.document.querySelector<HTMLButtonElement>('[data-key="update-all"]');
+    const update = harness.document.querySelector<HTMLButtonElement>('[data-key="update:axios"]');
+    assert.equal(updateAll?.disabled, true);
+    assert.equal(update?.disabled, true);
+    updateAll?.click();
+    assert.equal(harness.posted.length, posted);
+  });
+
+  it('sends only the picked project with Consolidate all and a row Consolidate', () => {
+    const harness = mount({ projectFilter: API.uri, query: '', tab: 'consolidate' });
+    harness.app.handleMessage({ state: state(), type: 'state' });
+    (harness.document.querySelector('[data-key="consolidate-all"]') as HTMLButtonElement).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [API.uri],
+      type: 'consolidatePackages',
+    });
+
+    (
+      harness.document.querySelector('[data-key="consolidate-package:axios"]') as HTMLButtonElement
+    ).click();
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['axios'],
+      projectUris: [API.uri],
+      type: 'consolidatePackages',
+    });
   });
 
   it('disables write actions without workspace trust', () => {
@@ -319,9 +588,13 @@ describe('JavaScript PackageManagerApp', () => {
 
     const details = notice?.querySelector('details');
     assert.ok(details);
+    // The browser says a details element opened in a task of its own; wait for that event, not a
+    // timer, because jsdom 31 can queue it after a zero-delay timeout.
+    const toggled = new Promise<void>((resolve) => {
+      details.addEventListener('toggle', () => resolve(), { once: true });
+    });
     details.open = true;
-    // The browser says a details element opened in a task of its own.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await toggled;
     post();
 
     assert.equal(
@@ -612,6 +885,83 @@ describe('JavaScript PackageManagerApp', () => {
       harness.document.querySelector('[data-key="details-install"]')?.textContent,
       'Already on 1.7.2',
     );
+  });
+
+  describe("@types/vscode above a project's engine", () => {
+    const TYPES = installedPackage({
+      id: '@types/vscode',
+      installs: [
+        {
+          baseline: '1.110.0',
+          baselineSource: 'lockfile',
+          kind: 'development',
+          projectName: 'web',
+          projectUri: WEB.uri,
+          range: '^1.110.0',
+          updateCapNote:
+            '@types/vscode 1.120.0 needs VS Code 1.120; engines.vscode in web allows 1.116, so 1.116.1 is offered instead.',
+          updateVersion: '1.116.1',
+          vulnerabilities: [],
+        },
+      ],
+      latestVersion: '1.120.0',
+      ranges: ['^1.110.0'],
+      updateVersion: '1.116.1',
+    });
+    const TYPES_DETAILS: PackageDetails = {
+      engineLimit: { allows: '1.116', project: 'web' },
+      id: '@types/vscode',
+      selected: { ...(DETAILS.selected as PackageVersionDetails), version: '1.120.0' },
+      versions: [
+        {
+          deprecated: false,
+          needsVsCode: '1.120',
+          prerelease: false,
+          tags: ['latest'],
+          version: '1.120.0',
+        },
+        { deprecated: false, prerelease: false, tags: [], version: '1.116.1' },
+        { deprecated: false, prerelease: false, tags: [], version: '1.110.0' },
+      ],
+    };
+
+    it('offers the capped version on the row and says why the latest is not offered', () => {
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: state({ packages: [TYPES] }), type: 'state' });
+
+      assert.equal(texts(harness, '.version.target')[0], '1.116.1');
+      assert.match(texts(harness, '.row-note')[0] ?? '', /1\.120\.0 needs VS Code 1\.120/u);
+    });
+
+    it('lists a version above the engine marked, and says so when it is chosen', () => {
+      const harness = mount({
+        projectFilter: '',
+        query: '',
+        selectedId: '@types/vscode',
+        tab: 'installed',
+      });
+      harness.app.handleMessage({ state: state({ packages: [TYPES] }), type: 'state' });
+      const request = harness.posted.find((message) => message.type === 'loadPackageDetails');
+
+      if (request?.type !== 'loadPackageDetails') {
+        assert.fail('details were not requested');
+      }
+
+      harness.app.handleMessage({
+        details: TYPES_DETAILS,
+        requestId: request.requestId,
+        type: 'packageDetails',
+      });
+
+      assert.deepEqual(texts(harness, '[data-key="details-version"] option'), [
+        '1.120.0 (latest, needs VS Code 1.120)',
+        '1.116.1',
+        '1.110.0 (installed)',
+      ]);
+      assert.deepEqual(texts(harness, '.version-picker + [role="note"]'), [
+        '1.120.0 needs VS Code 1.120; engines.vscode in web allows 1.116.',
+      ]);
+    });
   });
 
   it('hides prerelease versions in the picker unless included', () => {

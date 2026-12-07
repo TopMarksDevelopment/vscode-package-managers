@@ -9,12 +9,14 @@ import {
 } from '../../../../src/family/webview/packageList';
 import type { PackageRow } from '../../../../src/family/webview/packageRow';
 import { renderPackageRow } from '../../../../src/family/webview/packageRow';
+import { allHeld } from '../../../../src/family/webview/selection';
 import type {
   InstalledPackage,
   PackageInstall,
   SearchResultItem,
   VulnerabilitySeverity,
 } from '../shared/model';
+import { consolidationBlock } from '../shared/consolidation';
 
 export interface ListActions {
   readonly consolidatePackages: (ids: string[]) => void;
@@ -31,12 +33,16 @@ export function renderPackageList(
   scope: (install: PackageInstall) => boolean,
   actions: ListActions,
   writable: boolean,
+  /** The row's tick box on Updates, when the package can be chosen. */
+  choice?: (entry: InstalledPackage) => HTMLElement | undefined,
 ): HTMLElement {
   return renderRowList(
     listLabel(kind),
     packages.map((installedPackage) => {
       const { installs, updateVersion } = listedInstalls(installedPackage.installs, kind, scope);
       const target = kind === 'consolidate' ? installedPackage.consolidationVersion : updateVersion;
+      // The row is listed because one of these is off the target; if none can be moved, it says why.
+      const blocked = kind === 'consolidate' ? consolidationBlock(installs, target) : undefined;
       const action =
         renderUpdateAction(kind, {
           allBlocked: installs.every((install) => install.updateBlockedReason),
@@ -48,19 +54,30 @@ export function renderPackageList(
         (kind === 'consolidate'
           ? button('Consolidate', () => actions.consolidatePackages([installedPackage.id]), {
               className: 'row-action',
-              disabled: !writable,
+              disabled: !writable || blocked !== undefined,
               key: `consolidate-package:${installedPackage.id}`,
-              // Only while it can be used: a disabled button has no reason of its own to give.
-              title: writable
-                ? `Use ${target ?? 'one version'} of ${installedPackage.id} in every project`
-                : undefined,
+              // Only while it can be used: a disabled button's reason is the row's note.
+              title:
+                writable && blocked === undefined
+                  ? `Use ${target ?? 'one version'} of ${installedPackage.id} in the chosen projects`
+                  : undefined,
             })
           : undefined);
 
+      const held = allHeld(installs);
+      // A held row says why its Update is disabled, as text: the hold's own reason.
+      const heldNote = held
+        ? installs.find((install) => install.held)?.updateBlockedReason
+        : undefined;
+      const row = installedRow(installedPackage, installs, kind, target);
+
       return renderPackageRow(
-        installedRow(installedPackage, installs, kind, target),
+        // Why Consolidate cannot move it, else why it is held, else the row's own note (an
+        // @types/vscode cap).
+        { ...row, held, note: blocked ?? heldNote ?? row.note },
         () => actions.openPackage(installedPackage.id, kind),
         action,
+        choice?.(installedPackage),
       );
     }),
   );
@@ -108,7 +125,11 @@ function installedRow(
   );
   const ranges = [...new Set(installs.map((install) => install.range))];
 
+  // Why a newer version is not offered (it needs a later VS Code than engines.vscode allows).
+  const capNote = installs.find((install) => install.updateCapNote)?.updateCapNote;
+
   return {
+    ...(capNote ? { note: capNote } : {}),
     description: lookupFailed
       ? (installedPackage.lookupMessage ?? 'Registry information is unavailable.')
       : installedPackage.description,

@@ -128,6 +128,17 @@ what the commit's own `package.json` says. vsce publishes whatever extension a f
 for the whole publisher, so a mismatch anywhere stops the run with nothing published. Each VSIX is
 packaged as a pre-release when its version is one, as `vsce publish --pre-release` requires.
 
+### If the Marketplace refuses a new extension
+
+The Marketplace limits how many **new** extensions can be published in any 12 hours. A first release
+of several managers can hit it partway through, as rc1 did: NuGet and Python went out only on the
+second attempt of the run.
+
+Nothing needs undoing. Wait for the window to pass, then run `publish.yml` again (re-run the run, or
+start it by hand with publish on). It is safe because `scripts/release-plan.mjs` publishes only the
+versions the Marketplace lacks, the container first, so what already went out is left out of the new
+plan.
+
 ### Trusted Publishing
 
 `publish.yml` publishes with Marketplace Trusted Publishing, so no token is stored: global Azure

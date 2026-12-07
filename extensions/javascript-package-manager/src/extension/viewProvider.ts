@@ -18,6 +18,14 @@ import {
   mountWebviewView,
   receiveWebviewMessage,
 } from '../../../../src/family/extension/webviewView';
+import { knownProjects } from '../../../../src/family/extension/knownProjects';
+import {
+  HoldStore,
+  projectShareGroup,
+  type ShareGroup,
+  type ExplicitChange,
+} from '../../../../src/family/extension/holds';
+import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { formatCount } from '../../../../src/family/text';
 import type {
@@ -43,7 +51,7 @@ import { reportChanges, runChanges } from './changeRun';
 import type { ChangeOutcome } from './changeRun';
 import type { PackageLookup } from './installedPackages';
 import type { PlannedChange } from './installPlan';
-import { planInstall } from './installPlan';
+import { changeTitle, planConsolidation, planInstall, planUpdates } from './installPlan';
 import { buildInstalledPackages } from './installedPackages';
 import type { Environment } from './npmrc';
 import { RegistryConfig } from './npmrc';
@@ -60,7 +68,16 @@ import {
   validateRegistryUrl,
   validateScope,
 } from './registrySources';
-import { baselineOf, compareVersionsDescending, isPrerelease, isRegistryRange } from './versions';
+import {
+  baselineOf,
+  compareVersionsDescending,
+  isPrerelease,
+  isRegistryRange,
+  strictestCeiling,
+  VSCODE_TYPES,
+  vscodeVersionOf,
+  withinCeiling,
+} from './versions';
 import { vscodeWorkspaceFiles } from './workspaceFiles';
 
 /** Prefix of the context keys the title bar's filter buttons read (see the manifest). */
@@ -72,6 +89,7 @@ const INCLUDE_PRERELEASE_KEY = 'includePrerelease';
 const SEARCH_PAGE_SIZE = 20;
 const AUDIT_BATCH_SIZE = 100;
 
+const TRUST_REQUIRED_FOR_PACKAGES = 'Trust this workspace to change packages.';
 const TRUST_REQUIRED_FOR_SOURCES = 'Trust this workspace to change its registries.';
 
 export interface ProviderDependencies {
@@ -88,6 +106,7 @@ export interface ProviderDependencies {
 
 export class PackageManagerViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: ManagerHolds<InstalledPackage>;
   private readonly queue = new SerialQueue();
   private detailsController: AbortController | undefined;
   private latestRefresh: Promise<void> | undefined;
@@ -128,6 +147,15 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: dependencies.ui ?? vscodeUserInteraction,
       userNpmrc: dependencies.userNpmrc ?? defaultUserNpmrc,
     };
+    this.holds = new ManagerHolds(new HoldStore(this.dependencies.state, (name) => name), {
+      log: (message) => this.output.appendLine(message),
+      packages: () => this.installedPackages(),
+      projects: () => this.projects,
+      shareGroup: () => this.shareGroup,
+      showError: (message) => this.dependencies.ui.showError(message),
+      showWarning: (message) => this.dependencies.ui.showWarning(message),
+      versionOf: (install) => install.baseline,
+    });
     this.registry = this.dependencies.createRegistry(RegistryConfig.DEFAULT);
   }
 
@@ -456,7 +484,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       case 'removeSource':
         return this.confirmAndRemoveSource(message.key);
       case 'consolidatePackages':
-        return this.consolidate(message.ids);
+        return this.consolidate(message.ids, message.projectUris);
       case 'installPackage':
         return this.install(message.id, message.version, message.projectUris, message.kind);
       case 'loadPackageDetails':
@@ -477,14 +505,34 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query, message.skip);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
       case 'uninstallPackage':
         return this.uninstall(message.id, message.projectUris);
       case 'updatePackages':
-        return this.update(message.ids);
+        return this.update(message.ids, message.projectUris);
     }
+  }
+
+  /**
+   * Holds or releases a package in projects the host knows. Only the workspace's own storage changes,
+   * so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    await this.holds.set({ held, id, projectUris });
+    await this.postState();
+  }
+
+  /**
+   * Workspace members share the lockfile above them, so a hold in one holds the package in each.
+   * A member with a stray lockfile of its own is a group of its own, and projects with no lockfile
+   * above them share nothing.
+   */
+  private get shareGroup(): ShareGroup {
+    return projectShareGroup(this.projects, (project) => project.lockDirectory);
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -496,7 +544,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     return {
       includePrerelease: this.includePrerelease,
       lookupInProgress: this.lookupInProgress,
-      packages: this.installedPackages(),
+      packages: this.holds.marked(),
       projects: this.projects,
       sources: this.sources,
       status: this.status,
@@ -607,12 +655,16 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         tagsByVersion.set(tagged, [...(tagsByVersion.get(tagged) ?? []), tag]);
       }
 
+      const limit = id === VSCODE_TYPES ? strictestCeiling(this.projects) : undefined;
       const versions = packument.versions
         .map((entry) => ({
           deprecated: entry.deprecated,
           prerelease: isPrerelease(entry.version),
           tags: tagsByVersion.get(entry.version) ?? [],
           version: entry.version,
+          ...(limit && !withinCeiling(entry.version, limit.ceiling)
+            ? { needsVsCode: vscodeVersionOf(entry.version) }
+            : {}),
         }))
         .sort((left, right) => compareVersionsDescending(left.version, right.version));
       const target = version ?? packument.distTags.latest ?? versions[0]?.version;
@@ -625,6 +677,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       const details: PackageDetails = {
         id,
         versions,
+        ...(limit ? { engineLimit: { allows: limit.ceiling.allows, project: limit.project } } : {}),
         ...(manifest
           ? {
               selected: {
@@ -683,9 +736,15 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     projectUris: readonly string[],
     kind?: InstallSection,
   ): Promise<void> {
+    const projects = this.changeableProjects(projectUris);
+
+    if (!projects) {
+      return;
+    }
+
     const { plan, skipped } = planInstall({
       id,
-      projects: this.projectsFor(projectUris),
+      projects,
       version,
       ...(kind ? { kind } : {}),
     });
@@ -694,13 +753,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       this.dependencies.ui.showWarning(`${project.name}: ${reason}`);
     }
 
-    await this.apply(`Installing ${id}@${version}`, plan);
+    await this.apply(`Installing ${id}@${version}`, plan, { id, projectUris });
   }
 
   private async uninstall(id: string, projectUris: readonly string[]): Promise<void> {
-    const projects = this.projectsFor(projectUris);
+    const projects = this.changeableProjects(projectUris);
 
-    if (projects.length === 0) {
+    if (!projects) {
       return;
     }
 
@@ -719,64 +778,58 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
   }
 
-  private async update(ids: readonly string[]): Promise<void> {
-    const plan: PlannedChange[] = [];
+  private async update(ids: readonly string[], projectUris: readonly string[]): Promise<void> {
+    const projects = this.changeableProjects(projectUris);
 
-    for (const installedPackage of this.installedPackages().filter((entry) =>
-      ids.includes(entry.id),
-    )) {
-      for (const install of installedPackage.installs) {
-        const project = this.projects.find((candidate) => candidate.uri === install.projectUri);
-
-        if (project && install.updateVersion && install.kind !== 'peer') {
-          plan.push({
-            change: {
-              kind: install.kind,
-              name: installedPackage.id,
-              type: 'add',
-              version: install.updateVersion,
-            },
-            project,
-          });
-        }
-      }
+    if (!projects) {
+      return;
     }
 
-    await this.apply(
-      ids.length === 1
-        ? `Updating ${ids[0] ?? ''}`
-        : `Updating ${formatCount(ids.length, 'package')}`,
-      plan,
-    );
+    const plan = planUpdates({ ids, packages: this.holds.changeable(), projects });
+
+    if (plan.length === 0) {
+      this.dependencies.ui.showInformation(
+        'No updates are available for the selected packages in the selected projects.',
+      );
+      return;
+    }
+
+    await this.apply(changeTitle('Updating', plan), plan);
   }
 
-  private async consolidate(ids: readonly string[]): Promise<void> {
-    const plan: PlannedChange[] = [];
+  private async consolidate(ids: readonly string[], projectUris: readonly string[]): Promise<void> {
+    const projects = this.changeableProjects(projectUris);
 
-    for (const installedPackage of this.installedPackages().filter((entry) =>
-      ids.includes(entry.id),
-    )) {
-      const target = installedPackage.consolidationVersion;
-
-      for (const install of installedPackage.installs) {
-        const project = this.projects.find((candidate) => candidate.uri === install.projectUri);
-
-        if (
-          target &&
-          project &&
-          install.kind !== 'peer' &&
-          !install.updateBlockedReason &&
-          install.declaredVersion !== target
-        ) {
-          plan.push({
-            change: { kind: install.kind, name: installedPackage.id, type: 'add', version: target },
-            project,
-          });
-        }
-      }
+    if (!projects) {
+      return;
     }
 
-    await this.apply(`Consolidating ${formatCount(ids.length, 'package')}`, plan);
+    const plan = planConsolidation({ ids, packages: this.holds.changeable(), projects });
+
+    if (plan.length === 0) {
+      this.dependencies.ui.showInformation(
+        'Nothing in the selected projects can be moved to the consolidated version.',
+      );
+      return;
+    }
+
+    await this.apply(changeTitle('Consolidating', plan), plan);
+  }
+
+  /**
+   * The projects a change from the webview may touch. Trust is checked first, so an untrusted
+   * workspace hears that rather than anything about its projects; then every URI must be one the
+   * latest discovery found, or nothing runs.
+   */
+  private changeableProjects(projectUris: readonly string[]): ProjectSummary[] | undefined {
+    if (!vscode.workspace.isTrusted) {
+      this.dependencies.ui.showWarning(TRUST_REQUIRED_FOR_PACKAGES);
+      return undefined;
+    }
+
+    return knownProjects(this.projects, projectUris, (message) =>
+      this.dependencies.ui.showError(message),
+    );
   }
 
   private async confirmAndRemoveSource(key: string): Promise<void> {
@@ -834,17 +887,17 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     await this.refresh();
   }
 
-  private projectsFor(uris: readonly string[]): ProjectSummary[] {
-    return this.projects.filter((project) => uris.includes(project.uri));
-  }
-
   /**
    * Runs each change through the project's own package manager, one at a time so two commands never
    * rewrite the same lockfile at once, then refreshes whatever the commands actually changed.
    */
-  private async apply(title: string, plan: readonly PlannedChange[]): Promise<void> {
+  private async apply(
+    title: string,
+    plan: readonly PlannedChange[],
+    explicit?: ExplicitChange,
+  ): Promise<void> {
     if (!vscode.workspace.isTrusted) {
-      this.dependencies.ui.showWarning('Trust this workspace to change packages.');
+      this.dependencies.ui.showWarning(TRUST_REQUIRED_FOR_PACKAGES);
       return;
     }
 
@@ -864,6 +917,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
+    const heldMoved = this.holds.watch(explicit);
     this.operationTitles.push(title);
     await this.postState();
     let run: SteppedRun<ChangeOutcome>;
@@ -890,6 +944,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     showReport(this.dependencies.ui, reportChanges(title, run.results, run.notRun));
 
     await this.refresh();
+    heldMoved();
   }
 
   private async openKnownFile(uri: string): Promise<void> {

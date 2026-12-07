@@ -84,6 +84,8 @@ export interface PackageDeprecation {
 }
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   /**
    * The feed that supplied the installed version when it cannot report vulnerabilities, so the
    * absence of an advisory says nothing about whether the version is safe.

@@ -40,6 +40,33 @@ describe('parseManifest', () => {
   });
 });
 
+describe('parseManifest engines.vscode', () => {
+  it('keeps engines.vscode as written', () => {
+    assert.equal(parseManifest('{"engines":{"vscode":"^1.116.0"}}').vscodeEngine, '^1.116.0');
+  });
+
+  it('has no engine when engines or engines.vscode is missing', () => {
+    for (const text of [
+      '{}',
+      '{"engines":{"node":">=20"}}',
+      '{"engines":null}',
+      '{"engines":[]}',
+    ]) {
+      assert.equal('vscodeEngine' in parseManifest(text), false, text);
+    }
+  });
+
+  it('keeps an engines.vscode that is not a string as an empty one, so it reads as unusable', () => {
+    for (const text of [
+      '{"engines":{"vscode":1}}',
+      '{"engines":{"vscode":null}}',
+      '{"engines":{"vscode":["^1"]}}',
+    ]) {
+      assert.equal(parseManifest(text).vscodeEngine, '', text);
+    }
+  });
+});
+
 describe('chooseManager', () => {
   it('prefers the packageManager field over any lockfile', () => {
     const choice = chooseManager('yarn@4.1.0', [['package-lock.json']], 'npm');

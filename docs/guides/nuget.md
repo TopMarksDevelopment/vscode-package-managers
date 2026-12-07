@@ -45,6 +45,9 @@ made, how sources are managed, and what the startup checks do. Start with the
   themes, by [an audit](../standards/testing.md#contrast-and-layout-audit) that renders the real
   views in the real themes. The views have no colours of their own, so they follow any theme you
   install, Marketplace themes included. Reduced motion is honoured too.
+- **Choose updates, or hold a package.** Tick rows on **Updates** and use **Update selected**, or
+  **Hold** a package in its details to keep it out of every bulk update and its own **Update**; see
+  [Choosing updates and holding packages](../architecture/package-manager-family.md#choosing-updates-and-holding-packages).
 
 ## Untrusted workspaces
 
@@ -78,10 +81,12 @@ Use the project picker (shown when the workspace has more than one project) to s
 Vulnerable, Updates and Consolidate tabs to one project, and the filter button in the view's title
 bar (beside Refresh) to hide the search box, the project picker and **Include prerelease**, or show
 them again. Hiding forgets the text in the search box and keeps the project and pre-release choices
-you made. Browse always has its search box, source picker and **Include prerelease**. Select a
-package to see its details, pick a version, choose the projects to change, and select **Install**,
-**Update** or **Uninstall**. **Update** is disabled, and reads **Already on 1.2.3**, when every
-selected project has that version.
+you made. Browse always has its search box, source picker and **Include prerelease**. With a project
+picked, **Update** and **Update all** change only that project; a shared version file can still
+change others, and the confirmation names them first. Select a package to see its details, pick a
+version, choose the projects to change, and select **Install**, **Update** or **Uninstall**.
+**Update** is disabled, and reads **Already on 1.2.3**, when every selected project has that
+version.
 
 ## Managing packages
 
@@ -98,7 +103,8 @@ result is not exactly the intended change, nothing is written.
   it is declared. Uninstalling removes the `PackageReference` and leaves the shared `PackageVersion`
   in place.
 - When a shared file also changes the version used by projects you did not select, the extension
-  lists them and asks you to confirm. It always asks before uninstalling.
+  lists them and asks you to confirm. It also asks before a change that reaches more than one
+  project, directly or through a shared `Directory.Packages.props`, and always before uninstalling.
 - A package that requires licence acceptance asks once. The extension remembers the licence you
   accepted and asks again only when a later version's licence expression or URL differs, showing the
   one you accepted. A licence file embedded in the package cannot be compared without downloading

@@ -1866,6 +1866,35 @@ describe('Composer PackageManagerApp', () => {
         ]);
       });
 
+      it('offers a tick box only where Update all would move the package, and sends the chosen ones', () => {
+        const harness = open('updates', [LOCK, MAJOR]);
+
+        assert.equal(harness.document.querySelector('[data-key="select:acme/major"]'), null);
+        click(harness, '[data-key="select:acme/lock"]');
+        click(harness, '[data-key="update-selected"]');
+
+        assert.deepEqual(harness.posted.at(-1), {
+          ids: ['acme/lock'],
+          lockOnly: true,
+          projectUris: [APP.uri, LIBRARY.uri],
+          type: 'updatePackages',
+        });
+      });
+
+      it('marks a held package, leaves it out of Update all, and disables its Update with the reason', () => {
+        const held: InstalledPackage = {
+          ...LOCK,
+          installs: LOCK.installs.map((install) => ({ ...install, held: 'here' as const })),
+        };
+        const harness = open('updates', [held, MAJOR]);
+
+        assert.equal(harness.document.querySelector('[data-key="select:acme/lock"]'), null);
+        assert.equal(button(harness, 'update:acme/lock').disabled, true);
+        assert.match(harness.document.body.textContent ?? '', /Held: Update all, Update selected/u);
+        // What is left needs a new constraint, which Update all never writes: nothing to move.
+        assert.equal(button(harness, 'update-all').disabled, true);
+      });
+
       it('scopes both to the chosen project', () => {
         const harness = open('updates', [LOCK, MAJOR], {}, { projectFilter: LIBRARY.uri });
 

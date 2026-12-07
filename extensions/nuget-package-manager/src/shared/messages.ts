@@ -1,3 +1,4 @@
+import { MAX_SCOPED_PROJECTS } from '../../../../src/family/projectScope';
 import type { PackageDetails, PackageManagerState, SearchResultItem } from './model';
 import { isValidPackageId } from './packageId';
 
@@ -64,6 +65,11 @@ export type WebviewToExtensionMessage =
     }
   | {
       readonly id: string;
+      /**
+       * Where the details were opened from, when that makes the install a row's update or
+       * consolidation, which a hold blocks. Absent for Browse and every other explicit choice.
+       */
+      readonly origin?: 'consolidate' | 'updates';
       readonly projectUris: readonly string[];
       readonly type: 'installPackage';
       readonly version: string;
@@ -73,7 +79,19 @@ export type WebviewToExtensionMessage =
       readonly projectUris: readonly string[];
       readonly type: 'uninstallPackage';
     }
-  | { readonly ids: readonly string[]; readonly type: 'updatePackages' };
+  | {
+      /** Holds or releases a package in the projects shown; never changes a project file. */
+      readonly held: boolean;
+      readonly id: string;
+      readonly projectUris: readonly string[];
+      readonly type: 'setHold';
+    }
+  | {
+      readonly ids: readonly string[];
+      /** The projects the view was showing: the update touches no other project. */
+      readonly projectUris: readonly string[];
+      readonly type: 'updatePackages';
+    };
 
 const MAX_TEXT = 256;
 const MAX_URI = 4096;
@@ -86,7 +104,10 @@ type Validator = (value: Record<string, unknown>) => boolean;
 const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>> = {
   addSource: () => true,
   installPackage: (value) =>
-    isPackageId(value.id) && isVersionText(value.version) && isList(value.projectUris, isUri),
+    (value.origin === undefined || value.origin === 'consolidate' || value.origin === 'updates') &&
+    isPackageId(value.id) &&
+    isVersionText(value.version) &&
+    isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
   loadPackageDetails: (value) =>
     isRequestId(value.requestId) &&
     isPackageId(value.id) &&
@@ -108,8 +129,15 @@ const VALIDATORS: Readonly<Record<WebviewToExtensionMessage['type'], Validator>>
   setIncludePrerelease: (value) => typeof value.includePrerelease === 'boolean',
   setSourceEnabled: (value) =>
     typeof value.enabled === 'boolean' && isText(value.name) && isUri(value.workspaceFolderUri),
-  uninstallPackage: (value) => isPackageId(value.id) && isList(value.projectUris, isUri),
-  updatePackages: (value) => isList(value.ids, isPackageId),
+  uninstallPackage: (value) =>
+    isPackageId(value.id) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
+  setHold: (value) =>
+    hasOnly(value, ['held', 'id', 'projectUris', 'type']) &&
+    typeof value.held === 'boolean' &&
+    isPackageId(value.id) &&
+    isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
+  updatePackages: (value) =>
+    isList(value.ids, isPackageId) && isList(value.projectUris, isUri, MAX_SCOPED_PROJECTS),
 };
 
 /**
@@ -150,8 +178,11 @@ function isRequestId(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
-function isList(value: unknown, isItem: (item: unknown) => boolean): boolean {
-  return (
-    Array.isArray(value) && value.length > 0 && value.length <= MAX_LIST && value.every(isItem)
-  );
+function isList(value: unknown, isItem: (item: unknown) => boolean, max = MAX_LIST): boolean {
+  return Array.isArray(value) && value.length > 0 && value.length <= max && value.every(isItem);
+}
+
+/** Whether the message carries no field but these, so nothing unchecked reaches the host. */
+function hasOnly(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).every((key) => keys.includes(key));
 }

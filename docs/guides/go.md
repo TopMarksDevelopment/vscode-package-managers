@@ -62,6 +62,9 @@ nothing in a workspace you have not trusted.
   require it. A module is asked about when you open it; then a deprecation appears on Installed.
 - **Readable in every built-in theme**, with the layout, colours and controls the other managers
   share.
+- **Choose updates, or hold a package.** Tick rows on **Updates** and use **Update selected**, or
+  **Hold** a package in its details to keep it out of every bulk update and its own **Update**; see
+  [Choosing updates and holding packages](../architecture/package-manager-family.md#choosing-updates-and-holding-packages).
 
 The filter button in the view's title bar, beside Refresh, hides the search box, the project picker
 and **Include prerelease**, or shows them again. The project picker appears when the workspace has

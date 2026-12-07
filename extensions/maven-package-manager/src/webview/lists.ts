@@ -98,6 +98,8 @@ export function renderInstalledList(
   inScope: (install: PackageInstall) => boolean,
   actions: ListActions,
   change: ChangeState,
+  /** The row's tick box on Updates, when the artifact can be chosen. */
+  choice?: (entry: InstalledPackage) => HTMLElement | undefined,
 ): HTMLElement {
   return renderRowList(
     listLabel(kind),
@@ -169,6 +171,7 @@ export function renderInstalledList(
           version: updateVersion,
           writable: change.writable,
         }),
+        choice?.(entry),
       );
     }),
   );
