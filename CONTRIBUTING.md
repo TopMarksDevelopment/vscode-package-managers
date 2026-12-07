@@ -120,14 +120,45 @@ when it is in the run. The run stops before anything is published when:
 - an extension's version is lower than the highest a registry already has of it, on either channel:
   the registry would refuse it partway through, possibly after the container went out. The message
   names the extension, both versions and the registry;
-- the GitHub release's flag disagrees with what it publishes: mark it as a pre-release exactly when
-  every extension it publishes, to either registry, is a pre-release, and not when any of them is a
-  release;
+- the run's `prerelease` box, which the GitHub release is published with, disagrees with what it
+  publishes: tick it exactly when every extension it publishes, to either registry, is a
+  pre-release, and not when any of them is a release;
 - Open VSX has no namespace named exactly as the extensions' `publisher`, `TopMarksDevelopment`,
   case and all (see [Open VSX](#open-vsx) below);
 - the run would publish to Open VSX an extension it has no version of at all. Open VSX trusts a
   workflow only for an extension it already has, so it would refuse the file after the Marketplace
   took it: publish a first version of a new extension there by hand (see [Open VSX](#open-vsx)).
+
+### Publishing a release
+
+A release is published by `publish.yml`, never by hand, so that
+[release immutability](#release-immutability) can be on: a published release's files and tag can
+never change, so the run attaches the VSIX files to a draft first and publishes the draft last.
+GitHub starts no workflow when a draft release is created or edited, and a release that starts the
+run once it is `published` is already too late to attach files to, so a release starts with a
+dispatch on its tag:
+
+1. Raise the versions and merge to `main` as usual, and wait for CI on `main`.
+2. Tag the commit on `main` and push the tag: `git tag -a v0.2.0 -m v0.2.0 <commit>` and
+   `git push origin v0.2.0`. GitHub's release form makes a new tag only when the release is
+   published, which is too late for the run.
+3. Optionally, under **Releases**, **Draft a new release**, choose the tag, write the notes from
+   `.github/release-template.md` and **Save draft**. Do not **Publish release**. Without a draft,
+   the run makes one with GitHub's generated notes; the notes and title can be edited after
+   publishing.
+4. Under **Actions**, **Publish**, **Run workflow**, choose the tag under **Use workflow from**,
+   tick **publish**, tick **prerelease** exactly when everything the release publishes is a
+   pre-release (the draft's own box is ignored: the run publishes the release with this one), and
+   run it.
+5. Approve the `marketplace` environment once the build has passed.
+
+The run checks that it is on a tag before it builds anything, and builds, plans and publishes as
+below. Only after both registries have everything does its last job, which can write to the
+repository but holds no token for either registry, check that the tag still names the commit it
+built, attach the files the release published to the tag's draft (or a new one), and publish the
+draft with the run's `prerelease` flag. It stops, with the release left as it was, if a release of
+the tag is already published or the tag has more than one draft. A dispatch with publish off builds
+and plans from any branch or tag and publishes nothing, release included.
 
 Only one publishing run goes at a time; one started during another waits for it, and plans then.
 GitHub keeps only one waiting run, so a third publishing run cancels the one that was waiting: run
@@ -157,16 +188,20 @@ from what each registry has; that plan is published as it is, with nothing skipp
 - **Only the latest release's run may be re-run so.** An older run's plan is what was missing then:
   re-run after a later release went out, it would send a registry a version lower than the one it
   now has.
-- **A re-run replays the release as it was published.** Editing the release afterwards, such as its
-  pre-release box, changes nothing a re-run sees.
+- **The release stays a draft until the run succeeds.** A run that fails partway, in either registry
+  or while attaching, leaves the release unpublished, and **Re-run failed jobs** finishes it,
+  replacing any file the failed attempt attached. Do not publish the draft by hand in between: once
+  published, its files can no longer be attached and the run stops.
+- **A re-run replays the run's inputs.** Its `prerelease` flag is the one the run was started with;
+  editing the draft's box changes nothing.
 - **A file is skipped by its version alone.** If a version was published by hand in between, the
   registry keeps that copy, and the release lists the run's file, which may not be byte for byte the
   one the registry serves.
 
 **Re-run all jobs** plans again from scratch instead. After part of a release went out, that plan
-holds only what is left, so it can refuse the release's flag or find nothing new, and the release
-would list only what is left. Use it, or start a run by hand with publish on, only when nothing went
-out.
+holds only what is left, so it can refuse the run's `prerelease` flag or find nothing new, and the
+release would list only what is left. Use it, or start a run by hand with publish on, only when
+nothing went out.
 
 The Marketplace limits how many **new** extensions can be published in any 12 hours. A first release
 of several managers can hit it partway through, as rc1 did: NuGet and Python went out only on the
@@ -198,20 +233,22 @@ policy and select **Create**:
 - **For a private repository,** run Publish with publish on within 48 hours of creating the policy:
   the first successful exchange activates it for good. A public repository has no such limit.
 - The `marketplace` environment keeps its required reviewers: the policy trusts any run of
-  `publish.yml` in that environment, from any branch, so the approval is still the gate. Restrict
-  the environment's deployment branches and tags to `main` and the release tags, and turn off "allow
-  administrators to bypass". A tag can name any commit, so before approving a release run, look at
-  the commit it names. No `VSCE_PAT` secret is needed; delete one if it was made.
+  `publish.yml` in that environment, from any branch, so the approval is still the gate. A
+  publishing run runs on its release tag, so restrict the environment's deployment branches and tags
+  to the release tags (`v*`), and turn off "allow administrators to bypass". A tag can name any
+  commit, so before approving a release run, look at the commit it names. No `VSCE_PAT` secret is
+  needed; delete one if it was made.
 
 **To release one manager,** say a NuGet fix: raise only the NuGet manager's patch version (`0.1.0`
-to `0.1.1` keeps it a pre-release; `0.2.0` to `0.2.1` keeps it a release), and publish a GitHub
-release marked as that channel. The other extensions are already on the Marketplace at their
-versions, so they are left out. Moving a manager to the release channel for the first time needs a
-released container: raise the container to an even minor in the same release if it has none.
+to `0.1.1` keeps it a pre-release; `0.2.0` to `0.2.1` keeps it a release), and publish a release as
+above with **prerelease** ticked for that channel. The other extensions are already on the
+Marketplace at their versions, so they are left out. Moving a manager to the release channel for the
+first time needs a released container: raise the container to an even minor in the same release if
+it has none.
 
-**To release everything together,** raise the version of every extension and publish one GitHub
-release. A release that mixes channels (some managers on an even minor, some on an odd one) is not
-marked as a pre-release.
+**To release everything together,** raise the version of every extension and publish one release. A
+release that mixes channels (some managers on an even minor, some on an odd one) is not a
+pre-release: leave **prerelease** unticked.
 
 ### Open VSX
 
@@ -291,6 +328,18 @@ register it, then **Re-run failed jobs**.
 trusted publisher before the release that brings it: package its first version, publish it to Open
 VSX with steps 3 to 6, and the release publishes it to the Marketplace and leaves Open VSX's copy as
 it is.
+
+### Release immutability
+
+With release immutability on, a published release's files and tag can no longer be changed or moved,
+and a deleted release's tag cannot be used again; the title and notes stay editable. It applies only
+to releases published after it is turned on. `publish.yml` attaches every file before it publishes a
+release, so it works with immutability on.
+
+**The owner turns it on once,** after the first release published by the draft flow has gone
+through: the repository's **Settings**, **General**, the **Releases** section, **Enable release
+immutability**. A release published by hand from then on cannot get its files: publish only through
+the workflow.
 
 ## Pull requests
 

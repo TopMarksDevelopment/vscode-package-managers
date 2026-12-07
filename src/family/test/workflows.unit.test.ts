@@ -190,7 +190,7 @@ describe('the GitHub workflows', () => {
     for (const [id, job] of jobsOf(publish.text)) {
       if (/contents:\s*write/u.test(job)) {
         assert.doesNotMatch(job, /secrets\.|environment:|id-token/u, id);
-        assert.doesNotMatch(job, /npm (?:ci|run|test)\b/u, id);
+        assert.doesNotMatch(job, /npm (?:ci|run|test)\b|npx|node |actions\/checkout/u, id);
       }
     }
 
@@ -294,7 +294,7 @@ describe('the GitHub workflows', () => {
     // group of its own, as a newer waiting run in a group cancels the one waiting before it.
     assert.match(
       head,
-      /^concurrency:\n {2}group: \$\{\{ \(github\.event_name == 'release' \|\| inputs\.publish\) && 'publish' \|\| format\('publish-test-\{0\}', github\.run_id\) \}\}\n {2}cancel-in-progress: false$/mu,
+      /^concurrency:\n {2}group: \$\{\{ inputs\.publish && 'publish' \|\| format\('publish-test-\{0\}', github\.run_id\) \}\}\n {2}cancel-in-progress: false$/mu,
     );
   });
 
@@ -351,16 +351,20 @@ describe('the GitHub workflows', () => {
 
     assert.ok(plan >= 0);
     assert.ok(stepAt(build, /npm ci\b/u) > plan);
-    assert.match(build, /RELEASE_PRERELEASE:[\s\S]*github\.event\.release\.prerelease/u);
+    // The flag the release job publishes the release with is the one the plan checks.
+    assert.match(
+      build,
+      /^ {10}RELEASE_PRERELEASE: \$\{\{ inputs\.publish && format\('\{0\}', inputs\.prerelease\) \|\| '' \}\}$/mu,
+    );
     // A test run may have nothing new; a run that publishes may not. The flag is the publish job's
     // own condition.
     assert.match(
       build,
-      /PUBLISH: \$\{\{ github\.event_name == 'release' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.publish\) \}\}/u,
+      /PUBLISH: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.publish \}\}/u,
     );
     assert.match(
       job('publish.yml', 'publish'),
-      /if: github\.event_name == 'release' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.publish\)/u,
+      /^ {4}if: github\.event_name == 'workflow_dispatch' && inputs\.publish$/mu,
     );
     assert.match(build, /publish: \$\{\{ steps\.plan\.outputs\.publish \}\}/u);
   });
@@ -376,7 +380,7 @@ describe('the GitHub workflows', () => {
     const publish = job('publish.yml', 'publish');
 
     // A release marked as a pre-release is published, as one, rather than skipped.
-    assert.doesNotMatch(publish, /release\.prerelease/u);
+    assert.doesNotMatch(publish, /prerelease/u);
     // Each registry publishes its own plan, and the check sees all three.
     assert.match(
       runEnv(publish, 'Publish to Visual Studio Marketplace'),
@@ -479,12 +483,204 @@ describe('the GitHub workflows', () => {
 
     // The release lists what was published, not everything that was built, and checks each entry
     // itself rather than relying on the publish job having run first.
-    const attach = job('publish.yml', 'attach');
+    const attach = job('publish.yml', 'release');
 
     assert.match(attach, /PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}/u);
-    assert.match(attach, /files: release\/\*\.vsix/u);
+    assert.match(attach, /for file in release\/\*\.vsix; do/u);
     assert.ok(stepAt(attach, /=~ \$VSIX_FILE/u) < stepAt(attach, /mv "dist\//u));
     assert.ok(stepAt(attach, /=~ \$VSIX_FILE/u) > 0);
+  });
+
+  it('publish a release only from a dispatch on its tag, after both registries, from a draft', () => {
+    const text = workflowText('publish.yml');
+    const on = text.slice(text.indexOf('\non:\n'), text.indexOf('\npermissions:'));
+
+    // Release immutability locks a published release's files, so nothing may start on `published`
+    // and attach to it afterwards: a dispatch is the only trigger.
+    assert.match(on, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n/mu);
+    assert.doesNotMatch(on, /^ {2}(?!workflow_dispatch)\w+:/mu);
+    for (const input of ['publish', 'prerelease']) {
+      assert.match(
+        on,
+        new RegExp(`^ {6}${input}:\\n(?: {8}.*\\n)* {8}type: boolean\\n {8}default: false$`, 'mu'),
+      );
+    }
+
+    // A run that publishes stops before anything is built unless it runs on a tag.
+    const build = job('publish.yml', 'build');
+    const onTag = stepAt(build, /REF_TYPE" != tag/u);
+
+    assert.ok(onTag >= 0);
+    assert.ok(onTag < stepAt(build, /gitleaks dir\b/u));
+    assert.ok(onTag < stepAt(build, /scripts\/release-plan\.mjs/u));
+    assert.match(build, /- name: Check a publishing run is on a tag\n {8}if: inputs\.publish\n/u);
+
+    // The release is published only after both registries have everything; a skipped or failed
+    // publish job leaves it a draft.
+    const release = job('publish.yml', 'release');
+
+    assert.match(release, /^ {4}needs:\n {6}- build\n {6}- publish\n/mu);
+    assert.match(release, /needs\.publish\.result == 'success'/u);
+    assert.doesNotMatch(release, /'skipped'/u);
+    assert.match(
+      runEnv(release, 'Attach the files to the draft release and publish it'),
+      /^PRERELEASE: \$\{\{ format\('\{0\}', inputs\.prerelease\) \}\}$/mu,
+    );
+    // One command publishes the release, the last, after every file is attached.
+    const script = runOf(release, 'Attach the files to the draft release and publish it');
+    const publishes = [...script.matchAll(/draft=false/gu)];
+
+    assert.equal(publishes.length, 1);
+    assert.equal(stepAt(script, /draft=false/u), script.trimEnd().split('\n').length - 1);
+    // No other job writes to a release.
+    for (const [id, other] of jobsOf(text)) {
+      if (id !== 'release') {
+        const commands = other
+          .split('\n')
+          .filter((line) => !/^\s*#/u.test(line))
+          .join('\n');
+
+        assert.doesNotMatch(commands, /gh api|releases\/|action-gh-release/u, id);
+      }
+    }
+  });
+
+  it('attach the files to the tag\u2019s only draft, from the built commit, and then publish it', function () {
+    if (process.platform === 'win32') {
+      // The step runs on Linux; Windows has no bash to run it with here.
+      this.skip();
+    }
+
+    const step = 'Attach the files to the draft release and publish it';
+    const script = runOf(job('publish.yml', 'release'), step);
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'release-step-'));
+
+    try {
+      const log = path.join(folder, 'gh.txt');
+      const bin = path.join(folder, 'bin');
+      const work = path.join(folder, 'work');
+      const container = 'top-marks-package-managers-0.1.0.vsix';
+      const nuget = 'top-marks-nuget-package-manager-0.2.0.vsix';
+      const sha = 'a'.repeat(40);
+      const repo = 'repos/TopMarksDevelopment/vscode-package-managers';
+
+      // A stand-in `gh` that writes down each call and answers from the variables below.
+      spawnSync('mkdir', ['-p', bin, path.join(work, 'release')]);
+      writeFileSync(path.join(work, 'release', container), '');
+      writeFileSync(path.join(work, 'release', nuget), '');
+      writeFileSync(
+        path.join(bin, 'gh'),
+        [
+          '#!/bin/bash',
+          `echo "$*" >> '${log}'`,
+          'case "$*" in',
+          '  *git/ref/tags/*) echo "$TEST_REF" ;;',
+          '  *git/tags/*) echo "$TEST_TAG_COMMIT" ;;',
+          '  *--paginate*) [ -n "$TEST_RELEASES" ] && echo "$TEST_RELEASES" ;;',
+          '  *"-f tag_name="*) echo 99 ;;',
+          `  *"/assets?per_page=100"*) [[ "$*" == *"${nuget}"* && -n "$TEST_ASSET" ]] && echo "$TEST_ASSET" ;;`,
+          '  *) ;;',
+          'esac',
+          'exit 0',
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+
+      const run = (extra: Record<string, string> = {}) => {
+        rmSync(log, { force: true });
+        const result = spawnSync('bash', ['-e', '-c', script], {
+          cwd: work,
+          env: {
+            PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
+            // So that `release/*.vsix` lists the files in one order, whatever the machine.
+            LC_ALL: 'C',
+            REPOSITORY: 'TopMarksDevelopment/vscode-package-managers',
+            TAG: 'v0.2.0',
+            SHA: sha,
+            PRERELEASE: 'false',
+            TEST_REF: `commit ${sha}`,
+            TEST_RELEASES: '',
+            TEST_ASSET: '',
+            ...extra,
+          },
+          encoding: 'utf8',
+        });
+
+        return {
+          status: result.status,
+          calls: existsSync(log)
+            ? readFileSync(log, 'utf8')
+                .trim()
+                .split('\n')
+                .map((call) => call.replace(/ --jq .*$/u, ''))
+            : [],
+        };
+      };
+      const lookUp = [
+        `api ${repo}/git/ref/tags/v0.2.0`,
+        `api --paginate ${repo}/releases?per_page=100`,
+      ];
+      const attach = (id: string) =>
+        [nuget, container].flatMap((file) => [
+          `api ${repo}/releases/${id}/assets?per_page=100`,
+          `api https://uploads.github.com/${repo}/releases/${id}/assets?name=${file} -H Content-Type: application/octet-stream --input release/${file}`,
+        ]);
+
+      // The owner's draft is used, and published with the run's flag once every file is on it.
+      assert.deepEqual(run({ TEST_RELEASES: '42 true', PRERELEASE: 'true' }), {
+        status: 0,
+        calls: [
+          ...lookUp,
+          ...attach('42'),
+          `api -X PATCH ${repo}/releases/42 -F draft=false -F prerelease=true`,
+        ],
+      });
+      // With no draft, one is made for the tag.
+      assert.deepEqual(run(), {
+        status: 0,
+        calls: [
+          ...lookUp,
+          `api ${repo}/releases -f tag_name=v0.2.0 -f name=v0.2.0 -F draft=true -F generate_release_notes=true`,
+          ...attach('99'),
+          `api -X PATCH ${repo}/releases/99 -F draft=false -F prerelease=false`,
+        ],
+      });
+      // A file an earlier attempt attached is replaced, not refused.
+      const replaced = run({ TEST_RELEASES: '42 true', TEST_ASSET: '7' }).calls;
+
+      assert.ok(
+        replaced.indexOf(`api -X DELETE ${repo}/releases/assets/7`) <
+          replaced.findIndex((call) => call.includes(`name=${nuget}`)),
+      );
+      assert.ok(replaced.includes(`api -X DELETE ${repo}/releases/assets/7`));
+      // An annotated tag is followed to its commit.
+      assert.equal(
+        run({ TEST_REF: 'tag ' + 'b'.repeat(40), TEST_TAG_COMMIT: sha, TEST_RELEASES: '42 true' })
+          .status,
+        0,
+      );
+
+      // Nothing is attached or published when the tag no longer names the commit that was built,
+      // when a release of the tag is already published, when the tag has several drafts, or when the
+      // flag is not one.
+      for (const [extra, calls] of [
+        [{ TEST_REF: `commit ${'c'.repeat(40)}` }, 1],
+        [{ TEST_REF: 'tag ' + 'b'.repeat(40), TEST_TAG_COMMIT: 'c'.repeat(40) }, 2],
+        [{ TEST_REF: '' }, 1],
+        [{ TEST_RELEASES: '41 false' }, 2],
+        [{ TEST_RELEASES: '41 false\n42 true' }, 2],
+        [{ TEST_RELEASES: '41 true\n42 true' }, 2],
+        [{ PRERELEASE: '' }, 0],
+        [{ PRERELEASE: 'yes' }, 0],
+      ] as const) {
+        const result = run(extra);
+
+        assert.equal(result.status, 1, JSON.stringify(extra));
+        assert.equal(result.calls.length, calls, JSON.stringify(extra));
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('publish nothing when any entry of the plan is bad, not the entries before it', function () {
