@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { centralPoms } from './support/central';
 import type { Discovery } from '../extension/projects';
-import { discoverProjects, MAX_PROJECTS } from '../extension/projects';
+import { discoverProjects } from '../extension/projects';
 import type { InstalledPackage, PackageInstall } from '../shared/model';
 import {
   DiskFiles,
@@ -83,17 +84,34 @@ describe('discoverProjects: hostile input', () => {
     assert.equal(found.projects.find((item) => item.uri === '/ws/lib/pom.xml')?.aggregator, 'r');
   });
 
-  it('reads at most the cap of POMs, and says more were found', async () => {
-    const contents = new Map<string, string>();
+  describe('in a very large workspace', () => {
+    // Given in reverse, so a cap that kept the order found would keep the wrong ones.
+    const poms = (count: number): Map<string, string> =>
+      new Map(
+        Array.from({ length: count }, (_, index) => {
+          const id = String(index).padStart(4, '0');
+          return [`/ws/m${id}/pom.xml`, project(`x:m${id}:1`)] as const;
+        }).reverse(),
+      );
 
-    for (let index = 0; index <= MAX_PROJECTS; index += 1) {
-      contents.set(`/ws/m${String(index).padStart(4, '0')}/pom.xml`, project(`x:m${index}:1`));
-    }
+    it('reads no more than its cap of POMs, the first by path, and says so', async () => {
+      const found = await discover(poms(MAX_PROJECTS + 1));
+      const read = new Set(found.projects.map((item) => item.uri));
 
-    const found = await discover(contents);
+      assert.equal(found.projects.length, MAX_PROJECTS);
+      assert.ok(read.has('/ws/m0000/pom.xml'));
+      assert.equal(read.has(`/ws/m${String(MAX_PROJECTS)}/pom.xml`), false);
+      assert.deepEqual(found.warnings, [
+        'The workspace has more than 1000 pom.xml files; only the first 1000 are read.',
+      ]);
+    });
 
-    assert.equal(found.projects.length, MAX_PROJECTS);
-    assert.match(found.warnings.join(' '), /more than 1000/iu);
+    it('says nothing about the cap when the workspace is within it', async () => {
+      const found = await discover(poms(MAX_PROJECTS));
+
+      assert.equal(found.projects.length, MAX_PROJECTS);
+      assert.deepEqual(found.warnings, []);
+    });
   });
 
   it('does not read a POM found through a link that leads out of the workspace', async () => {

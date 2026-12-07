@@ -43,10 +43,10 @@ interface Candidate {
 }
 
 export async function discoverProjects(files: WorkspaceFiles): Promise<Discovery> {
-  const locations = [...(await files.findManifests())].sort((left, right) =>
-    files.displayPath(left).localeCompare(files.displayPath(right)),
-  );
-  const capped = capProjects(locations, 'composer.json files');
+  const capped = capProjects(await files.findManifests(), {
+    kind: 'composer.json files',
+    pathOf: (location) => files.displayPath(location),
+  });
   const warnings: string[] = capped.warning ? [capped.warning] : [];
   const candidates: Candidate[] = [];
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { readTextUpTo } from '../../../../src/family/extension/fileText';
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 
 import { discoverProjects } from '../extension/projects';
 import type { RouteContext } from '../extension/routes';
@@ -370,17 +371,40 @@ describe('discoverProjects', () => {
     assert.match(warnings.join(' '), /cannot work out which workspace each package belongs to/u);
   });
 
-  it('reads no more than 1,000 pubspecs, and says so', async () => {
-    const contents: Record<string, string> = {};
+  describe('in a very large workspace', () => {
+    const packages = (count: number): Record<string, string> =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => {
+          const id = String(index).padStart(4, '0');
+          return [`p${id}/pubspec.yaml`, `name: p${id}\n`];
+        }),
+      );
 
-    for (let index = 0; index < 1001; index += 1) {
-      contents[`p${String(index)}/pubspec.yaml`] = `name: p${String(index)}\n`;
-    }
+    it('reads no more than its cap of pubspecs, the first by path, and says so', async () => {
+      const { projects, warnings } = await discoverProjects(
+        memoryFiles(packages(MAX_PROJECTS + 1)),
+        TRUSTED,
+      );
 
-    const { projects, warnings } = await discoverProjects(memoryFiles(contents), TRUSTED);
+      assert.equal(projects.length, MAX_PROJECTS);
+      assert.equal(
+        projects.at(-1)?.relativePath,
+        `p${String(MAX_PROJECTS - 1).padStart(4, '0')}/pubspec.yaml`,
+      );
+      assert.deepEqual(warnings, [
+        'The workspace has more than 1000 pubspec.yaml files; only the first 1000 are read.',
+      ]);
+    });
 
-    assert.equal(projects.length, 1000);
-    assert.match(warnings.join(' '), /more than 1000 pubspec\.yaml files/u);
+    it('says nothing about the cap when the workspace is within it', async () => {
+      const { projects, warnings } = await discoverProjects(
+        memoryFiles(packages(MAX_PROJECTS)),
+        TRUSTED,
+      );
+
+      assert.equal(projects.length, MAX_PROJECTS);
+      assert.deepEqual(warnings, []);
+    });
   });
 });
 

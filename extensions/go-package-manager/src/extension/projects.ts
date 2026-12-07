@@ -1,3 +1,4 @@
+import { capProjects } from '../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { localFolders as foldersOnDisk } from '../../../../src/family/extension/workspaceFolder';
 import type { WorkspaceFolderLike } from '../../../../src/family/extension/workspaceFolder';
@@ -68,9 +69,6 @@ interface Member {
   readonly name: string;
 }
 
-/** More modules than any real repository has; a repository chooses how many it holds. */
-export const MAX_PROJECTS = 1000;
-
 /** A `use` that is a drive or a root names a place the workspace folder does not contain. */
 const ABSOLUTE = /^(?:[A-Za-z]:|[\\/])/u;
 
@@ -81,15 +79,16 @@ export async function discoverProjects(files: WorkspaceFiles): Promise<Discovery
   const warnings: string[] = [];
   const candidates: Candidate[] = [];
 
-  const goMods = [...found.goMods].sort(byPath);
+  const goMods = capProjects(found.goMods, {
+    kind: 'go.mod files',
+    pathOf: (location) => files.displayPath(location),
+  });
 
-  if (goMods.length > MAX_PROJECTS) {
-    warnings.push(
-      `The workspace has more than ${String(MAX_PROJECTS)} go.mod files; only the first ${String(MAX_PROJECTS)} are read.`,
-    );
+  if (goMods.warning !== undefined) {
+    warnings.push(goMods.warning);
   }
 
-  for (const location of goMods.slice(0, MAX_PROJECTS)) {
+  for (const location of goMods.read) {
     const text = await files.readText(location, MAX_GO_MOD_CHARACTERS);
 
     if (text === undefined) {

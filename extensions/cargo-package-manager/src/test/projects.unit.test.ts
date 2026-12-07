@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { assertFast } from '../../../../src/family/test/support/timing';
 import { CargoConfiguration } from '../extension/config';
 import { discoverProjects, memberPatternMatches } from '../extension/projects';
@@ -412,15 +413,20 @@ describe('discoverProjects, past what it reads', () => {
     assert.deepEqual(warnings, []);
   });
 
-  it('lists nothing, and says why, past 1,000 manifests', async () => {
-    const { projects, warnings } = await discover(memoryFiles(members(1001)));
+  it('lists every package, and says nothing about the cap, at its cap of manifests', async () => {
+    const { projects, warnings } = await discover(memoryFiles(members(MAX_PROJECTS)));
+
+    assert.equal(projects.length, MAX_PROJECTS);
+    assert.deepEqual(warnings, []);
+  });
+
+  it('lists nothing, and says why, one manifest past its cap', async () => {
+    const { projects, warnings } = await discover(memoryFiles(members(MAX_PROJECTS + 1)));
 
     assert.deepEqual(projects, []);
-    assert.ok(
-      warnings.some((warning) => /more than 1,000 Cargo\.toml files/u.test(warning)),
-      warnings.join('\n'),
-    );
-    assert.equal((await discover(memoryFiles(members(1000)))).projects.length, 1000);
+    assert.deepEqual(warnings, [
+      'The workspace has more than 1000 Cargo.toml files, so none is listed: this view cannot tell which workspace each package belongs to without them all. Open a smaller folder.',
+    ]);
   });
 
   it('lists nothing, and says why, for a root with more than 200 members or exclude entries', async () => {

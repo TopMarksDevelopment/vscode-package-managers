@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { discoverProjects, localFolders } from '../extension/projects';
 import { DiskFiles, memoryFiles } from './support/files';
 
@@ -275,17 +276,34 @@ describe('discoverProjects', () => {
     });
   });
 
-  it('reads no more modules than any real repository has, and says so', async () => {
-    const many: Record<string, string> = {};
+  describe('in a very large workspace', () => {
+    const modules = (count: number): Record<string, string> =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => {
+          const id = String(index).padStart(4, '0');
+          return [`m${id}/go.mod`, `module example.test/m${id}\n`];
+        }),
+      );
 
-    for (let index = 0; index < 1005; index++) {
-      many[`m${String(index).padStart(4, '0')}/go.mod`] = `module example.test/m${String(index)}\n`;
-    }
+    it('reads no more than its cap of go.mod files, the first by path, and says so', async () => {
+      const { projects, warnings } = await discoverProjects(memoryFiles(modules(MAX_PROJECTS + 1)));
 
-    const { projects, warnings } = await discoverProjects(memoryFiles(many));
+      assert.equal(projects.length, MAX_PROJECTS);
+      assert.equal(
+        projects.at(-1)?.relativePath,
+        `m${String(MAX_PROJECTS - 1).padStart(4, '0')}/go.mod`,
+      );
+      assert.deepEqual(warnings, [
+        'The workspace has more than 1000 go.mod files; only the first 1000 are read.',
+      ]);
+    });
 
-    assert.equal(projects.length, 1000);
-    assert.match(warnings[0] ?? '', /more than 1000 go\.mod files/u);
+    it('says nothing about the cap when the workspace is within it', async () => {
+      const { projects, warnings } = await discoverProjects(memoryFiles(modules(MAX_PROJECTS)));
+
+      assert.equal(projects.length, MAX_PROJECTS);
+      assert.deepEqual(warnings, []);
+    });
   });
 
   it('reads a hostile module without trouble', async () => {

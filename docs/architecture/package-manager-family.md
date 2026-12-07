@@ -173,8 +173,17 @@ The extension host side, in `src/family/extension/`:
   starting a program ([Choosing a program](#choosing-a-program)).
 - `discoveryExcludes.ts` and `workspaceSearch.ts`: how every manager finds its project files
   ([Workspace folders](#workspace-folders)).
-- `projectCap.ts`: `MAX_PROJECTS`, the 1,000 project files a manager reads, and the warning it shows
-  past them. NuGet, JavaScript and Composer use it; the other managers still hold their own copy.
+- `projectCap.ts`: `MAX_PROJECTS`, the 1,000 project files a manager reads, the search limit one
+  past it (so a repository past the cap is noticed, never cut silently), and `capProjects`, which
+  keeps the first 1,000 by path and words the warning. Every manager uses it. Two choices are the
+  managers' own:
+  - **Cargo reads none past the cap** (`noneWhenOver`). A manifest left out could be the workspace
+    root of one that was read, and the root decides which `Cargo.lock` a change writes and restores
+    on failure, so a partial list would be a guess
+    ([Cargo: finding projects](cargo-manager.md#finding-projects)).
+  - **Python counts its two kinds together**, as NuGet counts `.csproj`, `.fsproj` and `.vbproj`
+    together: each `pyproject.toml` and each requirements file is a project of its own, and a view's
+    messages name at most 1,000 projects, so a change across every listed project still fits.
 - `fileWrites.ts`, `symbolicLink.ts` and `workspaceFolder.ts`: the one writer for a file a manager
   edits itself ([Editing a file no tool edits](#editing-a-file-no-tool-edits)), and the rule that
   only `file:` workspace folders count.

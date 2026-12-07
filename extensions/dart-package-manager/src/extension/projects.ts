@@ -1,4 +1,5 @@
 import { globMatches } from '../../../../src/family/extension/glob';
+import { capProjects } from '../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { namesInBrief } from '../../../../src/family/text';
 import type {
@@ -72,9 +73,6 @@ export interface Discovery {
   readonly warnings: readonly string[];
 }
 
-/** More projects than any real repository has; a repository chooses how many it holds. */
-export const MAX_PROJECTS = 1000;
-
 /**
  * Work of deciding which workspace each package belongs to, counted in characters: roots × entries
  * × packages, an entry's length times the package folder's, which bounds the matching of every
@@ -118,18 +116,14 @@ export async function discoverProjects(
   context: RouteContext,
 ): Promise<Discovery> {
   const found = await files.findFiles();
-  const pubspecs = [...found.pubspecs].sort((left, right) => left.localeCompare(right));
-  const warnings: string[] = [];
-
-  if (pubspecs.length > MAX_PROJECTS) {
-    warnings.push(
-      `The workspace has more than ${String(MAX_PROJECTS)} pubspec.yaml files; only the first ${String(MAX_PROJECTS)} are read.`,
-    );
-  }
-
+  const pubspecs = capProjects(found.pubspecs, {
+    kind: 'pubspec.yaml files',
+    pathOf: (location) => files.displayPath(location),
+  });
+  const warnings: string[] = pubspecs.warning === undefined ? [] : [pubspecs.warning];
   const candidates: Candidate[] = [];
 
-  for (const location of pubspecs.slice(0, MAX_PROJECTS)) {
+  for (const location of pubspecs.read) {
     const candidate = await readCandidate(files, location);
 
     if (candidate) {
