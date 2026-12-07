@@ -102,10 +102,16 @@ has passed:
   `scripts/python-tools/`, where each, and everything Poetry needs, is pinned by version and SHA-256
   and installed from wheels alone (`--require-hashes --only-binary :all:`). Each file's header says
   how to regenerate it for a new version.
+- **One check, "All checks passed", stands for the whole run.** It needs every other job and runs
+  whatever they did (`if: always()`), because a ruleset counts a skipped check as passed. It fails
+  unless Linux succeeded, Windows succeeded or was skipped because only documentation changed, and
+  macOS succeeded or was skipped; a failed or cancelled job fails it. This is the check the branch
+  ruleset requires, so a new job is required by adding it to that job's `needs`, and renaming the
+  check means changing the ruleset in the same breath.
 - **Every job has `timeout-minutes`**, so a hung job cannot run for the default six hours.
   `src/family/test/workflows.unit.test.ts` checks this, that both secret scans are there, and that
-  the Dart pin, its checksum and `REQUIRE_DART` stay, and that uv and Poetry are installed only by
-  hash.
+  the Dart pin, its checksum and `REQUIRE_DART` stay, that uv and Poetry are installed only by hash,
+  and that "All checks passed" needs every job and passes only on the results above.
 
 Splitting the runs by package manager was measured and not done. Most changes touch `src/family/` or
 root files, so they would run everything anyway, and a Windows run that skipped other managers would
