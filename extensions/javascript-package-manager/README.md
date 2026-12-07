@@ -69,13 +69,11 @@ The [user guide](../../docs/guides/javascript.md) describes each tab and every r
 
 ## What it looks like
 
-![The JavaScript Package Manager's Updates tab: outdated npm packages from two demo projects, such as axios 0.21.1 and express 4.17.1, each with its newer version, a vulnerability mark where one applies and an Update button](images/updates.png)
+<img src="images/updates.png" width="49%" alt="The JavaScript Package Manager's Updates tab: outdated npm packages from two demo projects, such as axios 0.21.1 and express 4.17.1, each with its newer version, a vulnerability mark where one applies and an Update button">
+<img src="images/details.png" width="49%" alt="The details of lodash, opened from the Vulnerable tab: its known advisories listed by severity, the version each demo project declares (4.17.15 and 4.17.21), and Update and Uninstall buttons">
 
-_The Updates tab: every outdated package across the workspace, with its newer version._
-
-![The details of lodash, opened from the Vulnerable tab: its known advisories listed by severity, the version each demo project declares (4.17.15 and 4.17.21), and Update and Uninstall buttons](images/details.png)
-
-_A package with advisories: what affects each project, and the update that fixes it._
+_Left: the Updates tab, with every outdated package across the workspace. Right: a package's
+details, with the advisories that affect each project._
 
 ## Getting started
 

@@ -73,13 +73,11 @@ The [user guide](../../docs/guides/cargo.md) describes each tab and every rule i
 
 ## What it looks like
 
-![The Cargo Package Manager's Updates tab: outdated crates from a demo Cargo.toml, such as tokio 1.20.0 and regex 1.5.4, each with its newer version and the new requirement an update needs](images/updates.png)
+<img src="images/updates.png" width="49%" alt="The Cargo Package Manager's Updates tab: outdated crates from a demo Cargo.toml, such as tokio 1.20.0 and regex 1.5.4, each with its newer version and the new requirement an update needs">
+<img src="images/details.png" width="49%" alt="The details of tokio, opened from the Vulnerable tab: the advisories that affect the locked 1.20.0, the project that declares it, and the crate's version, licence and features">
 
-_The Updates tab: every outdated crate, with its newer version and the requirement it needs._
-
-![The details of tokio, opened from the Vulnerable tab: the advisories that affect the locked 1.20.0, the project that declares it, and the crate's version, licence and features](images/details.png)
-
-_A crate with advisories: what affects the locked version, and the crate's details._
+_Left: the Updates tab, with every outdated crate and the requirement each needs. Right: a crate's
+details, with the advisories that affect the locked version._
 
 ## Getting started
 
