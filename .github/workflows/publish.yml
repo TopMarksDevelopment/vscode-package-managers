@@ -7,16 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to the Visual Studio Marketplace each extension whose version it lacks
+        description: Publish to the Visual Studio Marketplace and Open VSX each extension whose version each lacks
         required: true
         type: boolean
         default: false
 
-# Nothing here may write by default. No Marketplace credential is stored: the one job that may ask
-# GitHub for an OIDC token reads the repository and nothing else, and trades each token for a
-# Marketplace credential that lasts 15 minutes (Trusted Publishing, CONTRIBUTING.md, "Releases").
-# The job that attaches files to a release is the only one that can write, and can ask for no token.
-# Install scripts are not run in any job, and every action is a commit, not a tag.
+# Nothing here may write by default. No publishing credential is stored, for either registry: the one
+# job that may ask GitHub for an OIDC token reads the repository and nothing else, and trades each
+# token for a credential that lasts minutes, from the Marketplace (Trusted Publishing, vsce's
+# `--oidc`) or from Open VSX (trusted publishing, ovsx's `--trusted-publishing`); see
+# CONTRIBUTING.md, "Releases". Each registry takes a token only from this repository, this file and
+# the `marketplace` environment. The job that attaches files to a release is the only one that can
+# write, and can ask for no token. Install scripts are not run in any job, and every action is a
+# commit, not a tag.
 permissions:
   contents: read
 
@@ -33,6 +36,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
+      # Each registry's own plan, and every file either publishes, once, for the check and release.
+      marketplace: ${{ steps.plan.outputs.marketplace }}
+      openvsx: ${{ steps.plan.outputs.openvsx }}
       publish: ${{ steps.plan.outputs.publish }}
     steps:
       - name: Check out repository
@@ -45,10 +51,11 @@ jobs:
         run: bash scripts/install-gitleaks.sh
       - name: Scan the tree for secrets
         run: gitleaks dir --config .gitleaks.toml --redact --verbose --no-banner --exit-code 1 .
-      # What to publish, and on which channel, is decided here, before anything is built
-      # (CONTRIBUTING.md, "Releases"): each extension whose version the Marketplace lacks, on its own
-      # version's channel. A release-channel manager without a released container, a GitHub release
-      # marked the other way, a Marketplace that cannot be read, or nothing new stop the run here.
+      # What to publish, where, and on which channel, is decided here, before anything is built
+      # (CONTRIBUTING.md, "Releases"): for each registry, each extension whose version that registry
+      # lacks, on its own version's channel. A release-channel manager without a released container on
+      # that registry, a GitHub release marked the other way, a registry that cannot be read, an Open
+      # VSX namespace not named exactly as the publisher, or nothing new stop the run here.
       - name: Decide what to publish
         id: plan
         env:
@@ -87,16 +94,18 @@ jobs:
           if-no-files-found: error
 
   # The only job that can ask GitHub for an OIDC token, and only after the environment's approval:
-  # the Marketplace's Trusted Publishing policy names this repository, this workflow and the
-  # `marketplace` environment, so a token from anywhere else is refused. It builds, tests and runs
-  # nothing from the repository, and decides nothing: it publishes the files the build made, those
-  # the build chose, on the channels and in the order the build chose.
+  # the Marketplace's Trusted Publishing policy and each extension's Open VSX trusted publisher name
+  # this repository, this workflow and the `marketplace` environment, so a token from anywhere else
+  # is refused. It builds, tests and runs nothing from the repository, and decides nothing: it
+  # publishes the files the build made, to each registry those the build chose for it, on the
+  # channels and in the order the build chose. The Marketplace goes first; a run that fails on
+  # either is run again whole ("Re-run all jobs"), so the build plans again from what each has.
   publish:
-    name: Publish to the Visual Studio Marketplace
+    name: Publish to the Marketplace and Open VSX
     needs: build
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: marketplace
     permissions:
       contents: read
@@ -114,7 +123,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      # Only to have vsce at the version the lockfile pins, with its hash checked.
+      # Only to have vsce and ovsx at the versions the lockfile pins, with their hashes checked.
       - name: Install dependencies
         run: npm ci --ignore-scripts
       - name: Download VSIX files
@@ -122,29 +131,29 @@ jobs:
         with:
           name: top-marks-package-managers-vsix
           path: dist
-      # vsce takes the publisher and the extension it publishes from inside each file, and the
-      # credential it is given is good for the whole publisher. So every file
-      # in `dist/`, and every entry of the plan, is checked here against this job's own checkout of
-      # the commit before anything is published: the publisher, name and version in both of each
-      # file's manifests, and its pre-release flag. It is done here, not in the build job, because
-      # the build job runs the dependency tree's code and its tests; this job runs only pinned
-      # actions, an install with no scripts, and this script, which uses Node.js alone. One
+      # vsce and ovsx take the publisher and the extension they publish from inside each file, and
+      # vsce's credential is good for the whole publisher. So every file in `dist/`, every entry of
+      # the plan, and each registry's plan against it, is checked here against this job's own
+      # checkout of the commit before anything is published: the publisher, name and version in
+      # both of each file's manifests, and its pre-release flag. It is done here, not in the build
+      # job, because the build job runs the dependency tree's code and its tests; this job runs only
+      # pinned actions, an install with no scripts, and this script, which uses Node.js alone. One
       # problem anywhere stops the run with every problem listed, and nothing published.
       - name: Check every VSIX against the commit and the plan
         run: node scripts/check-vsix.mjs
         env:
           PLAN: ${{ needs.build.outputs.publish }}
-      # The plan is `pre-release:<file>` or `release:<file>` entries, the container first when it is
-      # in the run. Every entry is checked before the first is published, so a bad one publishes
-      # nothing. Each GitHub OIDC token can be exchanged once, and the credential lasts 15 minutes:
-      # vsce (4.1.0, `oidc.js`) asks GitHub for a new token and exchanges it for every file it
-      # publishes, so each pass of the second loop has its own.
+          MARKETPLACE_PLAN: ${{ needs.build.outputs.marketplace }}
+          OPEN_VSX_PLAN: ${{ needs.build.outputs.openvsx }}
+      # Each registry's plan is `pre-release:<file>` or `release:<file>` entries, the container first
+      # when it is in the run, and may be empty when that registry has every version already. Every
+      # entry is checked before the first is published, so a bad one publishes nothing. Each GitHub
+      # OIDC token can be exchanged once, and the credential lasts 15 minutes: vsce (4.1.0,
+      # `oidc.js`) asks GitHub for a new token and exchanges it for every file it publishes, so each
+      # pass of the second loop has its own.
       - name: Publish to Visual Studio Marketplace
         run: |
           read -ra entries <<< "$PLAN"
-          if [ "${#entries[@]}" -eq 0 ]; then
-            echo "The build did not decide what to publish." >&2; exit 1
-          fi
           for entry in "${entries[@]}"; do
             case "$entry" in
               pre-release:* | release:*) ;;
@@ -164,7 +173,34 @@ jobs:
             npx --no-install vsce publish --oidc "${channel[@]}" --packagePath "dist/$file"
           done
         env:
-          PLAN: ${{ needs.build.outputs.publish }}
+          PLAN: ${{ needs.build.outputs.marketplace }}
+      # `--trusted-publishing` makes ovsx fail rather than ask for a token; it exchanges a GitHub OIDC
+      # token for one that can publish only that extension, for minutes (1.4.0,
+      # `trusted-publishing.js`). An OVSX_PAT would take precedence over it, so none is set anywhere,
+      # and the step stops if the runner has one. No channel flag: ovsx ignores `--pre-release` for a
+      # file it did not package, and Open VSX takes the channel from the VSIX manifest, which `npm
+      # run package` set from the version and the check above confirmed matches the plan.
+      - name: Publish to Open VSX
+        run: |
+          if [ -n "${OVSX_PAT:-}" ]; then
+            echo "OVSX_PAT is set, and would be used instead of trusted publishing." >&2; exit 1
+          fi
+          read -ra entries <<< "$PLAN"
+          for entry in "${entries[@]}"; do
+            case "$entry" in
+              pre-release:* | release:*) ;;
+              *) echo "The build's plan holds $entry, which is not an entry." >&2; exit 1 ;;
+            esac
+            file="${entry#*:}"
+            if ! [[ "$file" =~ $VSIX_FILE ]]; then
+              echo "The build's plan names $file, which is not a VSIX it makes." >&2; exit 1
+            fi
+          done
+          for entry in "${entries[@]}"; do
+            npx --no-install ovsx publish --trusted-publishing --packagePath "dist/${entry#*:}"
+          done
+        env:
+          PLAN: ${{ needs.build.outputs.openvsx }}
 
   # Attaches to a release the files it published. It can write to the repository, so it has no
   # secret, can ask for no OIDC token, and runs no code from it.
@@ -186,9 +222,10 @@ jobs:
         with:
           name: top-marks-package-managers-vsix
           path: dist
-      # The artifact holds every extension; a release lists only what it published. Each entry is
-      # checked here too, so that this job is safe by itself and not only because it runs after the
-      # publish job checked the same plan.
+      # The artifact holds every extension; a release lists only what it published to either
+      # registry (the plan has each file once, whichever registries lacked it). Each entry is checked
+      # here too, so that this job is safe by itself and not only because it runs after the publish
+      # job checked the same plan.
       - name: Keep the published VSIX files
         run: |
           mkdir release

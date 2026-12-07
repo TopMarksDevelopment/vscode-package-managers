@@ -595,6 +595,8 @@ What the managers share cannot do the following. Each user-facing limit is also 
 
 ## Releases
 
-`publish.yml` makes a release with Marketplace Trusted Publishing, so no publishing token is stored;
-how, and the policy it needs, is in [Releases](../../CONTRIBUTING.md#releases) and
-[Trusted Publishing](../../CONTRIBUTING.md#trusted-publishing).
+`publish.yml` makes a release to the Marketplace and Open VSX with each registry's trusted
+publishing, so no publishing token is stored; how, and the policy each needs, is in
+[Releases](../../CONTRIBUTING.md#releases),
+[Trusted Publishing](../../CONTRIBUTING.md#trusted-publishing) and
+[Open VSX](../../CONTRIBUTING.md#open-vsx).

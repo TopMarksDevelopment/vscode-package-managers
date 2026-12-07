@@ -60,6 +60,23 @@ function runOf(jobText: string, step: string): string {
   return body.join('\n');
 }
 
+/** The `env:` of the step a job names, as it is written. */
+function runEnv(jobText: string, step: string): string {
+  const start = jobText.indexOf(`- name: ${step}\n`);
+  assert.ok(start >= 0, step);
+  const rest = jobText.slice(start + 1);
+  const end = rest.search(/\n {6}(?:- |#)/u);
+  const text = end < 0 ? rest : rest.slice(0, end);
+  const env = /\n {8}env:\n((?: {10}.*\n?)+)/u.exec(`${text}\n`)?.[1];
+  assert.ok(env, step);
+
+  return env
+    .split('\n')
+    .map((line) => line.slice(10))
+    .join('\n')
+    .trim();
+}
+
 /** The line, outside comments, where a command first appears, so steps can be put in order; -1 if none. */
 function stepAt(text: string, command: RegExp): number {
   return text.split('\n').findIndex((line) => !/^\s*#/u.test(line) && command.test(line));
@@ -109,9 +126,15 @@ describe('the GitHub workflows', () => {
   });
 
   it('let one job ask for an OIDC token, behind the environment, that builds and tests nothing', () => {
-    // Trusted Publishing: no Marketplace credential is stored, in any workflow.
+    // Trusted Publishing: no credential for either registry is stored, in any workflow. OVSX_PAT is
+    // named only by the step that refuses to run when it is set, as ovsx would prefer it.
     for (const { name, text } of workflows) {
       assert.doesNotMatch(text, /VSCE_PAT|secrets\.|--pat\b|--azure-credential/u, name);
+      assert.doesNotMatch(
+        text,
+        /^\s*OVSX_PAT\s*:|OVSX_PAT=|OVSX_(?:ID_TOKEN|REGISTRY_URL)|ovsx .*\s-p\s/mu,
+        name,
+      );
       // Not for the whole workflow: only a job may be given it.
       assert.doesNotMatch(text.slice(0, text.indexOf('\njobs:\n')), /id-token/u, name);
     }
@@ -262,6 +285,20 @@ describe('the GitHub workflows', () => {
     }
   });
 
+  it('pin ovsx, with its hash, at a version that has trusted publishing', () => {
+    const lock = JSON.parse(readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')) as {
+      packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
+    };
+    const ovsx = lock.packages['node_modules/ovsx'];
+
+    assert.ok(ovsx);
+    // `--trusted-publishing` and the per-extension token it asks for are in 1.4.0.
+    const [major = 0, minor = 0] = (ovsx.version ?? '').split('.').map(Number);
+    assert.ok(major > 1 || (major === 1 && minor >= 4), ovsx.version);
+    assert.match(ovsx.resolved ?? '', /^https:\/\/registry\.npmjs\.org\/ovsx\/-\/ovsx-/u);
+    assert.match(ovsx.integrity ?? '', /^sha512-[A-Za-z0-9+/]+=*$/u);
+  });
+
   it('scan the tree Publish packages for secrets before it is packaged', () => {
     const build = job('publish.yml', 'build');
     const scan = stepAt(build, /gitleaks dir\b/u);
@@ -327,7 +364,21 @@ describe('the GitHub workflows', () => {
 
     // A release marked as a pre-release is published, as one, rather than skipped.
     assert.doesNotMatch(publish, /release\.prerelease/u);
-    assert.match(publish, /PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}/u);
+    // Each registry publishes its own plan, and the check sees all three.
+    assert.match(
+      runEnv(publish, 'Publish to Visual Studio Marketplace'),
+      /^PLAN: \$\{\{ needs\.build\.outputs\.marketplace \}\}$/u,
+    );
+    assert.match(
+      runEnv(publish, 'Publish to Open VSX'),
+      /^PLAN: \$\{\{ needs\.build\.outputs\.openvsx \}\}$/u,
+    );
+    for (const output of ['marketplace', 'openvsx', 'publish']) {
+      assert.match(
+        job('publish.yml', 'build'),
+        new RegExp(`^ {6}${output}: \\$\\{\\{ steps\\.plan\\.outputs\\.${output} \\}\\}$`, 'mu'),
+      );
+    }
     // Nothing that could choose files or channels: no script but the check, which reads the plan
     // and the files and decides nothing; no glob of `dist/`; no Marketplace.
     assert.deepEqual(
@@ -342,7 +393,7 @@ describe('the GitHub workflows', () => {
     assert.ok(stepAt(publish, /vsce publish/u) > stepAt(publish, /node scripts\/check-vsix\.mjs/u));
     assert.match(
       publish,
-      /run: node scripts\/check-vsix\.mjs\n {8}env:\n {10}PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}/u,
+      /run: node scripts\/check-vsix\.mjs\n {8}env:\n {10}PLAN: \$\{\{ needs\.build\.outputs\.publish \}\}\n {10}MARKETPLACE_PLAN: \$\{\{ needs\.build\.outputs\.marketplace \}\}\n {10}OPEN_VSX_PLAN: \$\{\{ needs\.build\.outputs\.openvsx \}\}\n/u,
     );
 
     // One `vsce publish`, of one planned file at a time, with the plan's channel, by Trusted
@@ -364,9 +415,34 @@ describe('the GitHub workflows', () => {
     assert.match(publish, /pre-release:\*\) channel=\(--pre-release\) ;;/u);
     assert.match(publish, /release:\*\) channel=\(\) ;;/u);
     assert.match(publish, /\*\) .*exit 1/u);
-    // An empty plan, or a file that is not a VSIX the build makes, stops the job.
-    assert.match(publish, /-eq 0 \][\s\S]*exit 1/u);
+    // A file that is not a VSIX the build makes stops the job.
     assert.match(publish, /\[\[ "\$file" =~ \$VSIX_FILE \]\]/u);
+
+    // One `ovsx publish`, of one planned file at a time, after the Marketplace, by trusted
+    // publishing alone. No channel flag: ovsx ignores it for a file it did not package, and Open VSX
+    // reads the channel from the file, which the check confirmed. No `--skip-duplicate`: the plan
+    // leaves out what Open VSX has, and anything else it refuses is a failure.
+    const openVsx = [...publish.matchAll(/ovsx publish\b.*$/gmu)];
+
+    assert.equal(openVsx.length, 1);
+    assert.match(
+      openVsx[0]?.[0] ?? '',
+      /^ovsx publish --trusted-publishing --packagePath "dist\/\$\{entry#\*:\}"$/u,
+    );
+    assert.ok(stepAt(publish, /ovsx publish/u) > stepAt(publish, /vsce publish/u));
+    for (const { name, text } of workflows) {
+      // Every command that runs ovsx, not a comment about it.
+      for (const [command] of text.matchAll(/^(?! *#).*\bovsx\b.*$/gmu)) {
+        assert.match(command, /^ +npx --no-install ovsx publish --trusted-publishing\b/u, name);
+      }
+    }
+    // The pinned ovsx, as vsce is: `npx --no-install` runs only what `npm ci` installed.
+    for (const [command] of publish.matchAll(/npx .*$/gmu)) {
+      assert.match(command, /^npx --no-install (?:vsce|ovsx) publish /u, command);
+    }
+    const ovsxStep = runOf(publish, 'Publish to Open VSX');
+    assert.ok(ovsxStep.indexOf('OVSX_PAT') >= 0);
+    assert.ok(ovsxStep.indexOf('OVSX_PAT') < ovsxStep.indexOf('ovsx publish'));
 
     // The release lists what was published, not everything that was built, and checks each entry
     // itself rather than relying on the publish job having run first.
@@ -387,7 +463,11 @@ describe('the GitHub workflows', () => {
     const text = workflowText('publish.yml');
     const pattern = /^ {2}VSIX_FILE: '([^']+)'$/mu.exec(text)?.[1];
     assert.ok(pattern);
-    const script = runOf(job('publish.yml', 'publish'), 'Publish to Visual Studio Marketplace');
+    const marketplace = runOf(
+      job('publish.yml', 'publish'),
+      'Publish to Visual Studio Marketplace',
+    );
+    const openVsx = runOf(job('publish.yml', 'publish'), 'Publish to Open VSX');
     const folder = mkdtempSync(path.join(os.tmpdir(), 'publish-step-'));
 
     try {
@@ -397,14 +477,17 @@ describe('the GitHub workflows', () => {
         mode: 0o755,
       });
 
-      const run = (plan: string) => {
+      const run = (plan: string, script = marketplace, extra: Record<string, string> = {}) => {
         rmSync(log, { force: true });
+        const env = { ...process.env };
+        delete env['OVSX_PAT'];
         const result = spawnSync('bash', ['-e', '-c', script], {
           env: {
-            ...process.env,
+            ...env,
             PATH: `${folder}${path.delimiter}${process.env.PATH ?? ''}`,
             PLAN: plan,
             VSIX_FILE: pattern,
+            ...extra,
           },
           encoding: 'utf8',
         });
@@ -426,15 +509,37 @@ describe('the GitHub workflows', () => {
         ],
       });
 
-      for (const bad of [
-        'release:../secret.vsix',
-        'release:top-marks-nuget-package-manager-0.02.0.vsix',
-        'beta:top-marks-nuget-package-manager-0.2.0.vsix',
-        `release:${nuget};id`,
-      ]) {
-        assert.deepEqual(run(`pre-release:${container} ${bad}`), { status: 1, published: [] }, bad);
+      assert.deepEqual(run(`pre-release:${container} release:${nuget}`, openVsx), {
+        status: 0,
+        published: [
+          `--no-install ovsx publish --trusted-publishing --packagePath dist/${container}`,
+          `--no-install ovsx publish --trusted-publishing --packagePath dist/${nuget}`,
+        ],
+      });
+
+      for (const script of [marketplace, openVsx]) {
+        for (const bad of [
+          'release:../secret.vsix',
+          'release:top-marks-nuget-package-manager-0.02.0.vsix',
+          'beta:top-marks-nuget-package-manager-0.2.0.vsix',
+          `release:${nuget};id`,
+        ]) {
+          assert.deepEqual(
+            run(`pre-release:${container} ${bad}`, script),
+            { status: 1, published: [] },
+            bad,
+          );
+        }
+        // A registry that has every version already is left alone; the check refuses a run in
+        // which neither registry publishes anything.
+        assert.deepEqual(run('', script), { status: 0, published: [] });
       }
-      assert.deepEqual(run(''), { status: 1, published: [] });
+
+      // A token would be used in place of trusted publishing, so its presence stops the step.
+      assert.deepEqual(run(`pre-release:${container}`, openVsx, { OVSX_PAT: 'x' }), {
+        status: 1,
+        published: [],
+      });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

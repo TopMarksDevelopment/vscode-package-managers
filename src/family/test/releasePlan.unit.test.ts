@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import {
   formatPlan,
   isPreRelease,
+  checkOpenVsxNamespace,
   marketplaceQuery,
+  openVsxQuery,
   parsePublishFlag,
   parseReleaseFlag,
   readMarketplace,
+  readOpenVsx,
   releasePlan,
   type Extension,
   type MarketplaceVersion,
 } from '../../../scripts/release-plan.mjs';
 
+const ROOT = path.join(__dirname, '..', '..', '..');
 const PUBLISHER = 'TopMarksDevelopment';
 const CONTAINER = `${PUBLISHER}.top-marks-package-managers`;
 
@@ -29,8 +35,8 @@ const manager = (name: string, version: string): Extension => ({
   dependencies: [CONTAINER],
 });
 
-/** The Marketplace's versions by ID, as `readMarketplace` keys them; `-pre` marks a pre-release. */
-function marketplace(
+/** A registry's versions by ID, as `readMarketplace` keys them; `-pre` marks a pre-release. */
+function registry(
   entries: Record<string, readonly string[]> = {},
 ): Map<string, MarketplaceVersion[]> {
   return new Map(
@@ -44,15 +50,17 @@ function marketplace(
   );
 }
 
+/** A plan where both registries have `published`, unless Open VSX is given its own. */
 function plan(
   extensions: readonly Extension[],
   published: Record<string, readonly string[]> = {},
   releasePrerelease?: boolean,
   publishing = true,
+  openVsx: Record<string, readonly string[]> = published,
 ) {
   return releasePlan({
     extensions,
-    marketplace: marketplace(published),
+    published: { marketplace: registry(published), openVsx: registry(openVsx) },
     releasePrerelease,
     publishing,
   });
@@ -73,7 +81,10 @@ describe('the release plan', () => {
   });
 
   it('publishes everything, container first, on a first release', () => {
-    const { publish, unchanged } = plan([manager('nuget', '0.1.0'), container('0.1.0')]);
+    const {
+      publish,
+      marketplace: { unchanged },
+    } = plan([manager('nuget', '0.1.0'), container('0.1.0')]);
 
     assert.deepEqual(
       publish.map(({ file, preRelease }) => [file, preRelease]),
@@ -86,14 +97,14 @@ describe('the release plan', () => {
   });
 
   it('leaves out an extension whose exact version the Marketplace already has', () => {
-    const { publish, unchanged } = plan(
-      [container('0.1.0'), manager('nuget', '0.1.1'), manager('dart', '0.1.0')],
-      {
-        [CONTAINER]: ['0.1.0-pre'],
-        [manager('nuget', '').id]: ['0.1.0-pre'],
-        [manager('dart', '').id]: ['0.1.0-pre'],
-      },
-    );
+    const {
+      publish,
+      marketplace: { unchanged },
+    } = plan([container('0.1.0'), manager('nuget', '0.1.1'), manager('dart', '0.1.0')], {
+      [CONTAINER]: ['0.1.0-pre'],
+      [manager('nuget', '').id]: ['0.1.0-pre'],
+      [manager('dart', '').id]: ['0.1.0-pre'],
+    });
 
     assert.deepEqual(
       publish.map(({ name, version }) => `${name} ${version}`),
@@ -182,7 +193,7 @@ describe('the release plan', () => {
       );
       // The highest published, so unchanged rather than behind.
       assert.deepEqual(
-        plan([container('0.2.0'), manager('nuget', '0.1.1')], published).unchanged.map(
+        plan([container('0.2.0'), manager('nuget', '0.1.1')], published).marketplace.unchanged.map(
           ({ name }) => name,
         ),
         ['top-marks-package-managers'],
@@ -281,6 +292,120 @@ describe('the release plan', () => {
 
       assert.equal(plan(extensions, published, true).publish.length, 1);
       assert.throws(() => plan(extensions, published, false), /not marked/u);
+    });
+  });
+
+  describe('each registry on its own', () => {
+    const extensions = [container('0.1.0'), manager('nuget', '0.1.1'), manager('dart', '0.1.0')];
+    const everything = {
+      [CONTAINER]: ['0.1.0-pre'],
+      [manager('nuget', '').id]: ['0.1.1-pre'],
+      [manager('dart', '').id]: ['0.1.0-pre'],
+    };
+    const names = (entries: readonly { name: string }[]) => entries.map(({ name }) => name);
+
+    it('publishes to Open VSX what it lacks, and nothing to a Marketplace that has it all', () => {
+      // A run again after Open VSX failed partway: the container and NuGet went out there.
+      const result = plan(extensions, everything, true, true, {
+        [CONTAINER]: ['0.1.0-pre'],
+        [manager('nuget', '').id]: ['0.1.1-pre'],
+      });
+
+      assert.deepEqual(result.marketplace.publish, []);
+      assert.deepEqual(names(result.openVsx.publish), ['top-marks-dart-package-manager']);
+      assert.deepEqual(names(result.publish), ['top-marks-dart-package-manager']);
+      assert.deepEqual(names(result.openVsx.unchanged), [
+        'top-marks-package-managers',
+        'top-marks-nuget-package-manager',
+      ]);
+    });
+
+    it('publishes to the Marketplace what it lacks, and nothing to an Open VSX that has it all', () => {
+      const result = plan(extensions, { [CONTAINER]: ['0.1.0-pre'] }, true, true, everything);
+
+      assert.deepEqual(names(result.marketplace.publish), [
+        'top-marks-nuget-package-manager',
+        'top-marks-dart-package-manager',
+      ]);
+      assert.deepEqual(result.openVsx.publish, []);
+    });
+
+    it('lists each file once, container first, when the registries lack different things', () => {
+      const result = plan(
+        extensions,
+        { [CONTAINER]: ['0.1.0-pre'], [manager('dart', '').id]: ['0.1.0-pre'] },
+        true,
+        true,
+        { [manager('nuget', '').id]: ['0.1.1-pre'] },
+      );
+
+      assert.deepEqual(names(result.marketplace.publish), ['top-marks-nuget-package-manager']);
+      assert.deepEqual(names(result.openVsx.publish), [
+        'top-marks-package-managers',
+        'top-marks-dart-package-manager',
+      ]);
+      assert.equal(
+        formatPlan(result.publish),
+        'pre-release:top-marks-package-managers-0.1.0.vsix ' +
+          'pre-release:top-marks-nuget-package-manager-0.1.1.vsix ' +
+          'pre-release:top-marks-dart-package-manager-0.1.0.vsix',
+      );
+    });
+
+    it('fails a run only when neither registry lacks anything, naming both', () => {
+      assert.throws(
+        () => plan(extensions, everything),
+        /nothing to publish: every extension is at a version the Marketplace and Open VSX already have/u,
+      );
+      assert.equal(plan(extensions, everything, true, true, {}).publish.length, 3);
+    });
+
+    it('applies the version rule to each registry with its own versions', () => {
+      assert.throws(
+        () =>
+          plan([container('0.1.0'), manager('nuget', '0.1.2')], {}, undefined, true, {
+            [manager('nuget', '').id]: ['0.1.5-pre'],
+          }),
+        /^Error: Nothing was published: top-marks-nuget-package-manager 0\.1\.2 is lower than 0\.1\.5 \(pre-release\), which Open VSX already has\. /u,
+      );
+    });
+
+    it('needs a release of the container on the same registry for a released manager', () => {
+      // The Marketplace has a released container; Open VSX has only its pre-release.
+      const extensions = [container('0.1.0'), manager('nuget', '0.2.0')];
+
+      assert.throws(
+        () =>
+          plan(extensions, { [CONTAINER]: ['0.2.0', '0.1.0-pre'] }, false, true, {
+            [CONTAINER]: ['0.1.0-pre'],
+          }),
+        /^Error: Nothing was published: top-marks-nuget-package-manager 0\.2\.0 \(release\) is a release and needs a release of TopMarksDevelopment\.top-marks-package-managers, which is not in this run nor on Open VSX\.$/u,
+      );
+      assert.throws(
+        () => plan([manager('dart', '0.1.0')], { [CONTAINER]: ['0.1.0-pre'] }, true, true, {}),
+        /which is neither in this run nor on Open VSX\.$/u,
+      );
+      // Unchanged on Open VSX, where the container is released: only the Marketplace's rule counts.
+      assert.equal(
+        plan(extensions, { [CONTAINER]: ['0.2.0', '0.1.0-pre'] }, false, true, {
+          [CONTAINER]: ['0.2.0', '0.1.0-pre'],
+          [manager('nuget', '').id]: ['0.2.0'],
+        }).marketplace.publish.length,
+        1,
+      );
+    });
+
+    it("judges the GitHub release's flag by what either registry publishes", () => {
+      // Only Open VSX lacks the released NuGet manager; the release publishes a release.
+      const extensions = [container('0.2.0'), manager('nuget', '0.2.0'), manager('dart', '0.1.1')];
+      const published = {
+        [CONTAINER]: ['0.2.0'],
+        [manager('nuget', '').id]: ['0.2.0'],
+      };
+      const openVsx = { [CONTAINER]: ['0.2.0'] };
+
+      assert.throws(() => plan(extensions, published, true, true, openVsx), /\(release\)/u);
+      assert.equal(plan(extensions, published, false, true, openVsx).publish.length, 2);
     });
   });
 
@@ -420,6 +545,112 @@ describe('reading the Marketplace', () => {
         /could not be read/u,
         JSON.stringify(answer),
       );
+    }
+  });
+});
+
+describe('reading Open VSX', () => {
+  // As https://open-vsx.org/api/-/query answered on 7 December 2026, cut down to what is read.
+  const version = (number: string, preRelease: boolean, targetPlatform = 'universal') => ({
+    namespace: PUBLISHER,
+    name: 'top-marks-package-managers',
+    version: number,
+    preRelease,
+    targetPlatform,
+  });
+
+  it('asks for every version of one extension, a page at a time', () => {
+    const url = new URL(openVsxQuery(CONTAINER, 1000));
+
+    assert.equal(url.origin + url.pathname, 'https://open-vsx.org/api/-/query');
+    assert.equal(url.searchParams.get('extensionId'), CONTAINER);
+    assert.equal(url.searchParams.get('includeAllVersions'), 'true');
+    assert.equal(url.searchParams.get('offset'), '1000');
+    assert.equal(url.searchParams.get('size'), '1000');
+  });
+
+  it('reads each version once, with its channel, whatever its platforms or case', () => {
+    const page = readOpenVsx(CONTAINER.toLowerCase(), {
+      offset: 0,
+      totalSize: 5,
+      extensions: [
+        version('0.3.0', true),
+        version('0.3.0', true, 'linux-x64'),
+        version('0.2.0', false),
+        // Not asked for: ignored, but counted as received.
+        { ...version('9.9.9', false), name: 'other' },
+        { ...version('0.1.0', true), namespace: 'topmarksdevelopment' },
+      ],
+    });
+
+    assert.deepEqual(page, {
+      versions: [
+        { version: '0.3.0', preRelease: true },
+        { version: '0.2.0', preRelease: false },
+        { version: '0.1.0', preRelease: true },
+      ],
+      received: 5,
+      total: 5,
+    });
+    // An extension Open VSX does not have.
+    assert.deepEqual(readOpenVsx(CONTAINER, { offset: 0, totalSize: 0, extensions: [] }), {
+      versions: [],
+      received: 0,
+      total: 0,
+    });
+  });
+
+  it('refuses an answer it cannot read rather than taking it as "nothing published"', () => {
+    for (const answer of [
+      null,
+      {},
+      { extensions: [] },
+      { totalSize: 0 },
+      { error: 'Something went wrong', extensions: [], totalSize: 0 },
+      { totalSize: 1, extensions: [{ name: 'top-marks-package-managers' }] },
+      { totalSize: 1, extensions: [{ ...version('0.1.0', true), version: undefined }] },
+      // A channel that is not said is not read as a release.
+      { totalSize: 1, extensions: [{ ...version('0.1.0', true), preRelease: undefined }] },
+      { totalSize: 1, extensions: [{ ...version('0.1.0', true), preRelease: 'false' }] },
+    ]) {
+      assert.throws(
+        () => readOpenVsx(CONTAINER, answer),
+        /Open VSX's answer could not be read/u,
+        JSON.stringify(answer),
+      );
+    }
+  });
+
+  it('needs a namespace named exactly as the publisher, case and all', () => {
+    const namespace = { extensions: {}, name: PUBLISHER, verified: false };
+
+    assert.doesNotThrow(() => checkOpenVsxNamespace(PUBLISHER, 200, namespace));
+    assert.throws(
+      () => checkOpenVsxNamespace(PUBLISHER, 200, { ...namespace, name: 'topmarksdevelopment' }),
+      /publisher is TopMarksDevelopment but Open VSX's namespace is topmarksdevelopment/u,
+    );
+    assert.throws(
+      () => checkOpenVsxNamespace(PUBLISHER, 404, { error: `Namespace not found: ${PUBLISHER}` }),
+      /Open VSX has no namespace TopMarksDevelopment/u,
+    );
+    assert.throws(
+      () => checkOpenVsxNamespace(PUBLISHER, 500, {}),
+      /could not be read \(HTTP 500\)/u,
+    );
+    assert.throws(() => checkOpenVsxNamespace(PUBLISHER, 200, {}), /could not be read/u);
+  });
+
+  it("is what every extension's package.json names as its publisher, exactly", () => {
+    // Open VSX's trusted publishing compares the two case-sensitively (eclipse-openvsx/openvsx#2279).
+    const folders = readdirSync(path.join(ROOT, 'extensions'));
+
+    assert.equal(folders.length, 9);
+    for (const folder of folders) {
+      const manifest = JSON.parse(
+        readFileSync(path.join(ROOT, 'extensions', folder, 'package.json'), 'utf8'),
+      ) as { publisher?: unknown };
+
+      assert.equal(manifest.publisher, PUBLISHER, folder);
     }
   });
 });

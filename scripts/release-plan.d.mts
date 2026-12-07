@@ -18,6 +18,10 @@ export interface Entry {
   file: string;
 }
 
+export const REGISTRIES: { readonly marketplace: 'the Marketplace'; readonly openVsx: 'Open VSX' };
+
+export type Registry = keyof typeof REGISTRIES;
+
 export function isPreRelease(name: string, version: string): boolean;
 
 export function vsixName(name: string, version: string): string;
@@ -37,12 +41,21 @@ export function readMarketplace(
   answer: unknown,
 ): Map<string, MarketplaceVersion[]>;
 
+export function openVsxQuery(id: string, offset: number): string;
+
+export function readOpenVsx(
+  id: string,
+  answer: unknown,
+): { versions: MarketplaceVersion[]; received: number; total: number };
+
+export function checkOpenVsxNamespace(publisher: string, status: number, answer: unknown): void;
+
 export function releasePlan(input: {
   extensions: readonly Extension[];
-  marketplace: ReadonlyMap<string, readonly MarketplaceVersion[]>;
+  published: Record<Registry, ReadonlyMap<string, readonly MarketplaceVersion[]>>;
   releasePrerelease: boolean | undefined;
   publishing: boolean;
-}): { publish: Entry[]; unchanged: Entry[] };
+}): Record<Registry, { publish: Entry[]; unchanged: Entry[] }> & { publish: Entry[] };
 
 export function formatPlan(publish: readonly Entry[]): string;
 
