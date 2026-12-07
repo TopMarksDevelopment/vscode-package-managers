@@ -1,4 +1,4 @@
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import type { InstalledPackage, PackageInstall, ProjectSummary } from '../shared/model';
 import { parseCoordinate } from '../shared/coordinates';
 import type { AffectedProject, ChangeIndex, VersionTarget } from './placement';
@@ -407,7 +407,7 @@ export function describeShared(plan: Plan): string {
     .map((edit) => {
       const names = edit.affects.map((project) => project.projectName);
 
-      return `${capitalise(edit.description)} sets the version in ${formatCount(names.length, 'project')}: ${names.join(', ')}.`;
+      return `${capitalise(edit.description)} sets the version in ${formatCount(names.length, 'project')}: ${namesInBrief(names)}.`;
     })
     .join(' ');
 }

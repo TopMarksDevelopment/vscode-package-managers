@@ -16,7 +16,7 @@ import {
   mountWebviewView,
   receiveWebviewMessage,
 } from '../../../../src/family/extension/webviewView';
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import type {
   ExtensionToWebviewMessage,
   PackageTab,
@@ -609,7 +609,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const plan = planUninstall({ id, projects: this.projects, projectUris });
-    const where = plan.steps.map((step) => step.project.name).join(', ');
+    const where = namesInBrief(plan.steps.map((step) => step.project.name));
 
     if (
       plan.steps.length > 0 &&

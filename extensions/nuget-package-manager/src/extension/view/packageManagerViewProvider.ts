@@ -82,6 +82,7 @@ import { offerCancel, showReport } from '../../../../../src/family/extension/ste
 import type { UserInteraction } from '../../../../../src/family/extension/userInteraction';
 import { vscodeUserInteraction } from '../../../../../src/family/extension/userInteraction';
 import { localFolders } from '../../../../../src/family/extension/workspaceFolder';
+import { namesInBrief } from '../../../../../src/family/text';
 
 /** Prefix of the context keys the title bar's filter buttons read (see the manifest). */
 const FILTERS_CONTEXT = 'topMarksNuGetPackageManager';
@@ -1053,7 +1054,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ...(plan.indirectlyAffectedProjects.length > 0
         ? [
             '',
-            `Shared version files also change these projects: ${plan.indirectlyAffectedProjects.join(', ')}.`,
+            `Shared version files also change these projects: ${namesInBrief(plan.indirectlyAffectedProjects)}.`,
           ]
         : []),
       ...(plan.skipped.length > 0 ? ['', 'Skipped:', ...plan.skipped] : []),

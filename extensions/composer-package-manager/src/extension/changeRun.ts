@@ -3,6 +3,7 @@ import type { CommandRunner } from '../../../../src/family/extension/commandRunn
 import { runSteps, withStoppedNotice } from '../../../../src/family/extension/steppedRun';
 import { filterToolOutput } from '../../../../src/family/extension/toolOutput';
 import type { Report, SteppedRun } from '../../../../src/family/extension/steppedRun';
+import { namesInBrief } from '../../../../src/family/text';
 import type { ProjectSummary } from '../shared/model';
 import type { Expectation, Plan, PlannedStep, SkippedChange } from './changePlan';
 import { allowDependencyMoves } from './changePlan';
@@ -339,9 +340,9 @@ function reportOutcomes(
   );
 
   if (failed.length > 0) {
-    const where = failed
-      .map(({ failure, project }) => `${project} (exit code ${String(failure.code)})`)
-      .join(', ');
+    const where = namesInBrief(
+      failed.map(({ failure, project }) => `${project} (exit code ${String(failure.code)})`),
+    );
     const said = failed[0]?.failure.summary;
 
     return {
@@ -403,7 +404,7 @@ function rewriteNotice(outcomes: readonly StepOutcome[]): string[] {
   return projects.length === 0
     ? []
     : [
-        `Composer rewrote repositories in ${projects.join(', ')} with each entry under its position, as Composer 2.8 and earlier do. Composer 2.9 and later does not read an entry in that form that has a name, so edit composer.json before using a newer Composer.`,
+        `Composer rewrote repositories in ${namesInBrief(projects)} with each entry under its position, as Composer 2.8 and earlier do. Composer 2.9 and later does not read an entry in that form that has a name, so edit composer.json before using a newer Composer.`,
       ];
 }
 
@@ -423,7 +424,7 @@ function staleLockNotice(outcomes: readonly StepOutcome[]): string[] {
   return projects.length === 0
     ? []
     : [
-        `composer.lock in ${projects.join(', ')} is now out of date, because Composer hashes the repositories into it, and Composer warns until you run composer update --lock there. That needs every repository to be reachable.`,
+        `composer.lock in ${namesInBrief(projects)} is now out of date, because Composer hashes the repositories into it, and Composer warns until you run composer update --lock there. That needs every repository to be reachable.`,
       ];
 }
 

@@ -13,6 +13,7 @@
  * the store is full and a new hold needs the room (see `HoldStore.set`).
  */
 
+import { namesInBrief } from '../text';
 import { knownProjects } from './knownProjects';
 
 /** The workspace storage a store reads and writes: VS Code's `Memento`, or a test's stand-in. */
@@ -360,7 +361,7 @@ export function watchHeldVersions<
 
     return moved.length === 0
       ? undefined
-      : `Held, but moved by the package manager as it resolved this change: ${moved.join('; ')}. A hold keeps a package out of the changes chosen here, not out of what the tool resolves. Install the version you want from its details to set it back.`;
+      : `Held, but moved by the package manager as it resolved this change: ${namesInBrief(moved, '; ')}. A hold keeps a package out of the changes chosen here, not out of what the tool resolves. Install the version you want from its details to set it back.`;
   };
 }
 

@@ -1,6 +1,5 @@
-import { formatCount } from '../text';
+import { formatCount, namesInBrief } from '../text';
 import type { NamedText } from './nameList';
-import { namesInBrief } from './nameList';
 
 export function distinct(values: readonly (string | undefined)[]): string[] {
   return [...new Set(values.filter((value): value is string => value !== undefined))];

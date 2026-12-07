@@ -379,6 +379,29 @@ describe('reportRun', () => {
     assert.equal(report.showOutput, true);
   });
 
+  it('names the first few projects Cargo refused in, and counts the rest', () => {
+    const failing = Array.from({ length: 8 }, (_, index) => {
+      const name = `member-${String(index + 1)}`;
+      const step = addStep();
+
+      return {
+        differences: [],
+        failure: { code: 101, summary: 'error: no such crate' },
+        step: {
+          ...step,
+          project: { ...step.project, name, uri: `file:///work/${name}/Cargo.toml` },
+        },
+      };
+    });
+    const report = reportRun('Installing serde', failing, []);
+
+    assert.match(
+      report.message,
+      /^Installing serde failed in member-1 \(exit code 101\), member-2 \(exit code 101\), member-3 \(exit code 101\), member-4 \(exit code 101\), member-5 \(exit code 101\) and 3 more\. /u,
+    );
+    assert.doesNotMatch(report.message, /member-6/u);
+  });
+
   it('says what was left alone and why, and what was not done because nothing could be', () => {
     const left = reportRun(
       'Updating serde',
