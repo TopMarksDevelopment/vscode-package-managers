@@ -19,9 +19,9 @@ made, which program runs, and how registries and credentials are handled. Start 
 - **Browse** searches the npm registry and installs into the projects you choose. In a package's
   details, **Update** is disabled, and reads **Already on 1.2.3**, when the lockfile (or the
   installed copy) of every selected project has that version. A package goes to `dependencies`, or
-  stays where a project already declares it; the chevron joined to Install offers **as a dev
-  dependency** and **as an optional dependency**, for the selected projects that do not declare the
-  package yet.
+  stays where a project already declares it; while a selected project does not declare the package
+  yet, a chevron joined to Install offers **as a dev dependency** and **as an optional dependency**
+  for those projects.
 - **`@types/vscode` follows `engines.vscode`.** In an extension project, an update never goes past
   the oldest VS Code its `engines.vscode` allows (`^1.116.0` allows `1.116.x`), and the row says
   when a newer version needs a later VS Code. An `engines.vscode` that is not a version range blocks

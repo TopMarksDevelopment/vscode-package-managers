@@ -85,8 +85,8 @@ and it differs in smaller ways too, such as how it files a repository. Update Co
   that allows. When the result is not the version you chose, you are told ("Composer locked 1.1.0,
   the highest ^1.0.0 allows, not 1.0.0"). A project with no `composer.lock` only has its
   `composer.json` changed. A package goes to `require`, or stays where a project already declares
-  it; the chevron joined to Install offers **as a dev dependency**, for the selected projects that
-  do not declare the package yet.
+  it; while a selected project does not declare the package yet, a chevron joined to Install offers
+  **as a dev dependency** for those projects.
 - **Consolidate** runs `composer require <package>:<constraint>` in each project that differs, in
   the section it declares the package in. It passes only an exact, caret, tilde or wildcard
   constraint, so a package declared anywhere with a range, an `||` alternative, a stability flag, a

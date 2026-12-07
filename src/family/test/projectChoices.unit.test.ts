@@ -202,58 +202,52 @@ describe('project choices and package rows', () => {
       );
     });
 
-    it('is unavailable, saying why, when none of the choices could be used, unless it is open', () => {
-      const nothingFresh = { selection: new Set<string>() };
-      const closed = action(draw(nothingFresh), 'details-install-more');
-      const open = action(
-        draw({ ...nothingFresh, alternativesOpen: true }),
-        'details-install-more',
-      );
-      const readOnly = action(
-        draw({
+    it('is left out, with its choices and without a note, when none of them could be used', () => {
+      const nothingFresh = { selection: new Set([PROJECT.uri]) };
+
+      for (const overrides of [
+        nothingFresh,
+        { ...nothingFresh, alternativesOpen: true },
+        { selection: new Set<string>() },
+        { alternativesOpen: true, version: undefined },
+        {
+          alternativesOpen: true,
           readOnlyReason: 'Composer is missing',
           selection: new Set([FRESH.uri]),
           writable: false,
-        }),
-        'details-install-more',
-      );
-
-      assert.equal(closed.disabled, true);
-      assert.match(closed.title, /does not declare the package/u);
-      // An open panel keeps its button, so it can still be closed.
-      assert.equal(open.disabled, false);
-      assert.equal(readOnly.disabled, true);
-      assert.equal(readOnly.title, 'Composer is missing');
-      assert.equal(action(draw({}), 'details-install-more').disabled, false);
-    });
-
-    it('says why in the section, in text, not only as the tooltip of a button that cannot be focused', () => {
-      const note =
-        'More ways to install apply only to a project that does not declare the package yet.';
-      const nothingFresh = draw({ selection: new Set<string>() });
-
-      assert.equal(
-        nothingFresh.querySelector('[data-key="alternatives-reason"]')?.textContent,
-        note,
-      );
-      assert.equal(action(nothingFresh, 'details-install-more').title, note);
-      assert.equal(draw({}).querySelector('[data-key="alternatives-reason"]'), null);
-    });
-
-    it('does not blame the projects when the real reason is another: nothing to install, or read-only', () => {
-      // A read-only reason is already in the section; and with no version the note would be false.
-      for (const overrides of [
-        { readOnlyReason: 'Composer is missing', selection: new Set<string>(), writable: false },
-        { selection: new Set<string>(), version: undefined },
+        },
       ] satisfies Partial<ProjectChoicesModel>[]) {
         const section = draw(overrides);
 
-        assert.equal(section.querySelector('[data-key="alternatives-reason"]'), null);
-        assert.doesNotMatch(
-          action(section, 'details-install-more').title,
-          /does not declare the package/u,
-        );
+        assert.equal(action(section, 'details-install-more'), null);
+        assert.equal(action(section, 'details-install-dev'), null);
+        // Install stands alone, not as the first half of a split button.
+        assert.equal(section.querySelector('.split-button'), null);
+        assert.ok(action(section, 'details-install'));
+        assert.doesNotMatch(section.textContent ?? '', /More ways to install/u);
       }
+    });
+
+    it('keeps the read-only reason in the section and on the disabled buttons', () => {
+      const section = draw({
+        readOnlyReason: 'Composer is missing',
+        selection: new Set([FRESH.uri]),
+        writable: false,
+      });
+
+      assert.equal(
+        section.querySelector('[data-key="read-only-reason"]')?.textContent,
+        'Composer is missing',
+      );
+      assert.equal(action(section, 'details-install').title, 'Composer is missing');
+      assert.equal(action(section, 'details-uninstall').title, 'Composer is missing');
+    });
+
+    it('is drawn, and usable, once a selected project does not declare the package', () => {
+      const more = action(draw({ selection: new Set([FRESH.uri]) }), 'details-install-more');
+
+      assert.equal(more.disabled, false);
+      assert.equal(more.title, 'More ways to install');
     });
 
     it('is a button that says whether it is open, and the choices are drawn only when it is', () => {
@@ -279,16 +273,6 @@ describe('project choices and package rows', () => {
         [[FRESH.uri], 'dev'],
         [[PROJECT.uri, FRESH.uri], undefined],
       ]);
-    });
-
-    it('is disabled, and says why, when every selected project already declares it', () => {
-      const section = draw({ alternativesOpen: true, selection: new Set([PROJECT.uri]) });
-
-      assert.equal(action(section, 'details-install-dev').disabled, true);
-      assert.match(
-        action(section, 'details-install-dev').title,
-        /does not declare the package yet/u,
-      );
     });
 
     it('is not drawn for a manager that offers none, or that does not wire the toggle', () => {
