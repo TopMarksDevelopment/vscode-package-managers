@@ -1,4 +1,7 @@
-export function parsePlan(plan: string): {
+export function parsePlan(
+  plan: string,
+  mayBeEmpty?: boolean,
+): {
   entries: { preRelease: boolean; file: string }[];
   problems: string[];
 };
@@ -19,6 +22,7 @@ export function readVsix(archive: Uint8Array): {
 
 export function checkVsixFiles(input: {
   plan: string;
+  registries: Readonly<Record<string, string>>;
   extensions: readonly { publisher: string; name: string; version: string }[];
   files: ReadonlyMap<string, Uint8Array>;
 }): string[];

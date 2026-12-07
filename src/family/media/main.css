@@ -1111,13 +1111,20 @@ input[type='checkbox']:disabled {
   gap: 4px;
 }
 
-/* Install and its further choices read as one button: no gap, no rounding where they meet. */
+/*
+ * Install and its further choices read as one button: no gap, no rounding where they meet. The line
+ * between them is Install's own right edge recoloured, not a border added to the arrow, so Install
+ * keeps its width when the arrow is left out because no choice applies.
+ */
 .split-button {
   display: inline-flex;
 }
 
 .split-button > button:first-child {
-  border-right-width: 0;
+  border-right-color: var(
+    --vscode-button-separator,
+    color-mix(in srgb, var(--vscode-button-foreground) 40%, transparent)
+  );
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -1128,11 +1135,7 @@ input[type='checkbox']:disabled {
   min-width: 24px;
   margin: 0;
   padding: 2px 4px;
-  border-left: 1px solid
-    var(
-      --vscode-button-separator,
-      color-mix(in srgb, var(--vscode-button-foreground) 40%, transparent)
-    );
+  border-left-width: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
