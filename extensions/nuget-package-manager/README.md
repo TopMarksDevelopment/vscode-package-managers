@@ -39,6 +39,7 @@ workspace, including projects that use central package management.
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -70,6 +71,16 @@ workspace, including projects that use central package management.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/nuget.md) describes each tab and every rule in full.
+
+## What it looks like
+
+<p>
+<img src="images/updates.png" width="49%" alt="The NuGet Package Manager's Updates tab: outdated packages from two demo .NET projects, such as Newtonsoft.Json 12.0.1 and Serilog at two versions, each with its newer version and an Update button">
+<img src="images/details.png" width="49%" alt="The details of Newtonsoft.Json, opened from the Vulnerable tab: its high-severity advisory, the projects that reference it at 12.0.1, the version picker, and Update and Uninstall buttons">
+</p>
+
+_Left: the Updates tab, with every outdated package across the .NET projects. Right: a package's
+details, with its advisory and the projects that reference it._
 
 ## Getting started
 

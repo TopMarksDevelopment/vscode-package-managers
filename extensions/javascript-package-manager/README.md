@@ -39,6 +39,7 @@ workspace, for npm, pnpm, Yarn and Bun projects side by side.
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -66,6 +67,16 @@ workspace, for npm, pnpm, Yarn and Bun projects side by side.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/javascript.md) describes each tab and every rule in full.
+
+## What it looks like
+
+<p>
+<img src="images/updates.png" width="49%" alt="The JavaScript Package Manager's Updates tab: outdated npm packages from two demo projects, such as axios 0.21.1 and express 4.17.1, each with its newer version, a vulnerability mark where one applies and an Update button">
+<img src="images/details.png" width="49%" alt="The details of lodash, opened from the Vulnerable tab: its known advisories listed by severity, the version each demo project declares (4.17.15 and 4.17.21), and Update and Uninstall buttons">
+</p>
+
+_Left: the Updates tab, with every outdated package across the workspace. Right: a package's
+details, with the advisories that affect each project._
 
 ## Getting started
 

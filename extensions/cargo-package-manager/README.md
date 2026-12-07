@@ -39,6 +39,7 @@ Cargo itself.
 
 - [Getting started](#getting-started)
 - [Features](#features)
+- [What it looks like](#what-it-looks-like)
 - [Requirements](#requirements)
 - [Settings](#settings)
 - [Private registries](#private-registries)
@@ -70,6 +71,16 @@ Cargo itself.
 - **Readable in every built-in theme**, with the layout and controls the other managers share.
 
 The [user guide](../../docs/guides/cargo.md) describes each tab and every rule in full.
+
+## What it looks like
+
+<p>
+<img src="images/updates.png" width="49%" alt="The Cargo Package Manager's Updates tab: outdated crates from a demo Cargo.toml, such as tokio 1.20.0 and regex 1.5.4, each with its newer version and the new requirement an update needs">
+<img src="images/details.png" width="49%" alt="The details of tokio, opened from the Vulnerable tab: the advisories that affect the locked 1.20.0, the project that declares it, and the crate's version, licence and features">
+</p>
+
+_Left: the Updates tab, with every outdated crate and the requirement each needs. Right: a crate's
+details, with the advisories that affect the locked version._
 
 ## Getting started
 

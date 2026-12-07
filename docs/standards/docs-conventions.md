@@ -49,3 +49,48 @@ substitute for durable docs.
   the point.
 - Link liberally between docs rather than restating context. A doc that needs background from
   another one should link to it, not copy it.
+
+## Screenshots
+
+The images in the READMEs and in [getting started](../getting-started.md) are taken by a script, not
+by hand, so they can be taken again for each release and look the same each time:
+
+```powershell
+npm run compile
+npm run screenshots                       # every image
+npm run screenshots -- --only javascript  # those whose path contains "javascript"
+```
+
+It starts a real VS Code with the built extensions, at one step of zoom (120%), at twice the pixel
+density and in Dark Modern only (the Marketplace page cannot swap images by theme), against the
+made-up projects in `scripts/screenshots/demo-workspaces/`. Lookups are live, so it needs the
+network and the tools each manager's README lists under Requirements on the `PATH` (without the .NET
+SDK, for one, the NuGet view says so instead of listing packages), and the versions and advisories
+shown are the day's. On Linux without a display it runs itself under `xvfb-run`. It is not part of
+`npm run check` or CI: it needs the network and a window, and the result is reviewed by eye before
+committing.
+
+- **What each image shows** is listed in `scripts/screenshots/shots.mjs`. Add a shot there, never a
+  hand-made image.
+- **Where images live.** An extension's own images go in its `images/` folder, which the `files`
+  list in its `package.json` leaves out of the VSIX; `scripts/package.mjs` tells vsce to point the
+  Marketplace page at GitHub's copy. Suite-wide images go in `docs/images/`.
+- **Where images go on the page.** A manager README keeps its introduction free (for a video
+  thumbnail, when one exists) and shows its two screenshots in a **What it looks like** section
+  straight after Features, listed under Project links. The two
+  `<img src="..." width="49%" alt="...">` tags go inside one `<p>`, each on its own line, so they
+  sit side by side on GitHub, the Marketplace and VS Code's extension page and wrap only on a narrow
+  screen. One italic caption goes under the pair ("Left: ... Right: ..."). The `<p>` is needed:
+  without it GitHub treats each line that starts with `<img` as an HTML block of its own and puts
+  each image in a separate paragraph, so they stack whatever their width. Don't float a manager's
+  screenshots: VS Code's extension page ignores `align`, so a float there stacks the images and
+  wraps the text around nothing. A small "where to click" image may float right beside the text it
+  illustrates (`<img align="right" width="40%" ...>`, as in getting started and the container
+  README), with `<br clear="right">` before the next heading so the heading doesn't wrap around it.
+  The repository README shows the one wide shot under its introduction.
+- **The demo projects are made up** and pin old public packages on purpose, so that Updates and
+  Vulnerable have rows. Never put a real project, private package or credential in them. When a pin
+  stops showing what its shot needs, swap in another public package, as for the
+  [sandbox](../../sandbox/README.md#keeping-it-useful).
+- **Alt text** says what the image shows (which manager, which tab, what stands out), not just
+  "screenshot". Update it when a new run changes what the image shows.
