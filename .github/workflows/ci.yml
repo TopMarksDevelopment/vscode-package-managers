@@ -214,3 +214,54 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run Extension Host tests
         run: npm test
+
+  # The one check the "Protect main" ruleset requires, so a job added here is required by being
+  # listed in `needs`, without a change to the ruleset. A ruleset counts a skipped check as passed,
+  # so this job must never be skipped: `always()` runs it whatever the jobs before it did, and it
+  # fails unless each of them succeeded or was skipped by its own condition. A cancelled run fails
+  # it too; the run that cancelled it reports its own.
+  all-checks:
+    name: All checks passed
+    needs: [linux, windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the result of every job
+        env:
+          LINUX: ${{ needs.linux.result }}
+          CODE: ${{ needs.linux.outputs.code }}
+          WINDOWS: ${{ needs.windows.result }}
+          MACOS: ${{ needs.macos.result }}
+        run: |
+          failed=0
+          # Linux runs every time and decides whether the others run, so it must have passed.
+          if [ "$LINUX" != success ]; then
+            echo "::error::Linux: $LINUX"
+            failed=1
+          fi
+          # Windows is skipped only when Linux found nothing but documentation changed.
+          case "$WINDOWS" in
+            success) ;;
+            skipped)
+              if [ "$CODE" != false ]; then
+                echo "::error::Windows was skipped, but code changed"
+                failed=1
+              fi
+              ;;
+            *)
+              echo "::error::Windows: $WINDOWS"
+              failed=1
+              ;;
+          esac
+          # macOS runs only for `main` or when a dispatch asks for it, so a skip is expected; when it
+          # ran, it must have passed.
+          case "$MACOS" in
+            success | skipped) ;;
+            *)
+              echo "::error::macOS: $MACOS"
+              failed=1
+              ;;
+          esac
+          exit "$failed"
