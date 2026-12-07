@@ -515,6 +515,40 @@ describe('the GitHub workflows', () => {
     assert.ok(onTag < stepAt(build, /scripts\/release-plan\.mjs/u));
     assert.match(build, /- name: Check a publishing run is on a tag\n {8}if: inputs\.publish\n/u);
 
+    // Both the build and the release job hold the run to a tag of the release shape, so that a ref
+    // with quotes or slashes in it never reaches an API path or the release.
+    const shape = /^ {2}RELEASE_TAG: '([^']+)'$/mu.exec(text)?.[1];
+
+    assert.equal(shape, '^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$');
+    for (const tag of ['v0.2.0', 'v1.10.3', 'v1.2.3-rc.1']) {
+      assert.match(tag, new RegExp(shape ?? '', 'u'), tag);
+    }
+    for (const tag of [
+      '0.2.0',
+      'v01.2.3',
+      'v1.2',
+      'v1.2.3/x',
+      'v"or(.draft)or"',
+      'v1.2.3 ',
+      'main',
+    ]) {
+      assert.doesNotMatch(tag, new RegExp(shape ?? '', 'u'), tag);
+    }
+    for (const script of [
+      runOf(build, 'Check a publishing run is on a tag'),
+      runOf(job('publish.yml', 'release'), 'Attach the files to the draft release and publish it'),
+    ]) {
+      assert.match(
+        script,
+        /^if \[ "\$REF_TYPE" != tag \] \|\| ! \[\[ "\$TAG" =~ \$RELEASE_TAG \]\]; then$/mu,
+      );
+    }
+    // Every jq filter is a fixed, single-quoted program: values reach it as data (`env.TAG`).
+    assert.doesNotMatch(text, /--jq (?!')/u);
+    for (const [, filter] of text.matchAll(/--jq '([^']*)'/gu)) {
+      assert.doesNotMatch(filter ?? '', /\$/u, filter);
+    }
+
     // The release is published only after both registries have everything; a skipped or failed
     // publish job leaves it a draft.
     const release = job('publish.yml', 'release');
@@ -531,7 +565,15 @@ describe('the GitHub workflows', () => {
     const publishes = [...script.matchAll(/draft=false/gu)];
 
     assert.equal(publishes.length, 1);
-    assert.equal(stepAt(script, /draft=false/u), script.trimEnd().split('\n').length - 1);
+    // The last command, with its continued lines joined.
+    assert.match(
+      script
+        .replace(/\\\n\s*/gu, ' ')
+        .trimEnd()
+        .split('\n')
+        .at(-1) ?? '',
+      /^gh api -X PATCH .* -F draft=false /u,
+    );
     // No other job writes to a release.
     for (const [id, other] of jobsOf(text)) {
       if (id !== 'release') {
@@ -545,14 +587,20 @@ describe('the GitHub workflows', () => {
     }
   });
 
-  it('attach the files to the tag\u2019s only draft, from the built commit, and then publish it', function () {
-    if (process.platform === 'win32') {
-      // The step runs on Linux; Windows has no bash to run it with here.
+  it('attach the files to the tag’s only draft, from the built commit, and then publish it', function () {
+    // The step runs on Linux; Windows has no bash to run it with here. The stand-in `gh` runs each
+    // filter through the real jq, as gh would, so a filter that a value could break is tested too.
+    if (process.platform === 'win32' || spawnSync('jq', ['--version']).status !== 0) {
       this.skip();
     }
 
-    const step = 'Attach the files to the draft release and publish it';
-    const script = runOf(job('publish.yml', 'release'), step);
+    const text = workflowText('publish.yml');
+    const shape = /^ {2}RELEASE_TAG: '([^']+)'$/mu.exec(text)?.[1];
+    assert.ok(shape);
+    const script = runOf(
+      job('publish.yml', 'release'),
+      'Attach the files to the draft release and publish it',
+    );
     const folder = mkdtempSync(path.join(os.tmpdir(), 'release-step-'));
 
     try {
@@ -564,28 +612,40 @@ describe('the GitHub workflows', () => {
       const sha = 'a'.repeat(40);
       const repo = 'repos/TopMarksDevelopment/vscode-package-managers';
 
-      // A stand-in `gh` that writes down each call and answers from the variables below.
       spawnSync('mkdir', ['-p', bin, path.join(work, 'release')]);
       writeFileSync(path.join(work, 'release', container), '');
       writeFileSync(path.join(work, 'release', nuget), '');
+      // A stand-in `gh` that writes down each call, answers with the JSON of the variables below and
+      // applies `--jq` with jq. An empty answer is a request that fails, as a missing tag does.
       writeFileSync(
         path.join(bin, 'gh'),
         [
           '#!/bin/bash',
-          `echo "$*" >> '${log}'`,
+          `printf '%s\\n' "$*" >> '${log}'`,
+          'args=("$@"); filter=',
+          'for ((i = 0; i < ${#args[@]}; i++)); do',
+          '  if [ "${args[i]}" = --jq ]; then filter="${args[i+1]}"; fi',
+          'done',
           'case "$*" in',
-          '  *git/ref/tags/*) echo "$TEST_REF" ;;',
-          '  *git/tags/*) echo "$TEST_TAG_COMMIT" ;;',
-          '  *--paginate*) [ -n "$TEST_RELEASES" ] && echo "$TEST_RELEASES" ;;',
-          '  *"-f tag_name="*) echo 99 ;;',
-          `  *"/assets?per_page=100"*) [[ "$*" == *"${nuget}"* && -n "$TEST_ASSET" ]] && echo "$TEST_ASSET" ;;`,
-          '  *) ;;',
+          '  *git/ref/tags/*) json="$TEST_REF" ;;',
+          '  *git/tags/*) json="$TEST_TAG" ;;',
+          '  *"releases?per_page=100"*) json="$TEST_RELEASES" ;;',
+          '  *"-f tag_name="*) json=\'{"id": 99}\' ;;',
+          '  *"/assets?per_page=100"*) json="$TEST_ASSETS" ;;',
+          '  *uploads.github.com*)',
+          '    if [ -n "$TEST_FAIL" ] && [[ "$*" == *"name=$TEST_FAIL "* ]]; then exit 1; fi',
+          '    json=\'{"name": "uploaded"}\' ;;',
+          '  *"-X DELETE"*) exit 0 ;;',
+          '  *"-X PATCH"*) json=\'{"html_url": "https://example.invalid/release"}\' ;;',
+          '  *) json= ;;',
           'esac',
-          'exit 0',
+          'if [ -z "$json" ]; then exit 1; fi',
+          'if [ -n "$filter" ]; then jq -r "$filter" <<< "$json"; else echo "$json"; fi',
         ].join('\n'),
         { mode: 0o755 },
       );
 
+      const release = (id: number, tag: string, draft: boolean) => ({ id, tag_name: tag, draft });
       const run = (extra: Record<string, string> = {}) => {
         rmSync(log, { force: true });
         const result = spawnSync('bash', ['-e', '-c', script], {
@@ -594,13 +654,15 @@ describe('the GitHub workflows', () => {
             PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
             // So that `release/*.vsix` lists the files in one order, whatever the machine.
             LC_ALL: 'C',
+            RELEASE_TAG: shape,
             REPOSITORY: 'TopMarksDevelopment/vscode-package-managers',
+            REF_TYPE: 'tag',
             TAG: 'v0.2.0',
             SHA: sha,
             PRERELEASE: 'false',
-            TEST_REF: `commit ${sha}`,
-            TEST_RELEASES: '',
-            TEST_ASSET: '',
+            TEST_REF: JSON.stringify({ object: { type: 'commit', sha } }),
+            TEST_RELEASES: JSON.stringify([release(40, 'v0.1.0', false)]),
+            TEST_ASSETS: '[]',
             ...extra,
           },
           encoding: 'utf8',
@@ -616,68 +678,140 @@ describe('the GitHub workflows', () => {
             : [],
         };
       };
+      const draft = JSON.stringify([release(40, 'v0.1.0', false), release(42, 'v0.2.0', true)]);
       const lookUp = [
         `api ${repo}/git/ref/tags/v0.2.0`,
         `api --paginate ${repo}/releases?per_page=100`,
       ];
-      const attach = (id: string) =>
-        [nuget, container].flatMap((file) => [
-          `api ${repo}/releases/${id}/assets?per_page=100`,
-          `api https://uploads.github.com/${repo}/releases/${id}/assets?name=${file} -H Content-Type: application/octet-stream --input release/${file}`,
-        ]);
+      const attach = (id: string) => [
+        `api --paginate ${repo}/releases/${id}/assets?per_page=100`,
+        ...[nuget, container].map(
+          (file) =>
+            `api https://uploads.github.com/${repo}/releases/${id}/assets?name=${file} -H Content-Type: application/octet-stream --input release/${file}`,
+        ),
+      ];
+      const published = (id: string, prerelease: string) =>
+        `api -X PATCH ${repo}/releases/${id} -F draft=false -F prerelease=${prerelease}`;
 
       // The owner's draft is used, and published with the run's flag once every file is on it.
-      assert.deepEqual(run({ TEST_RELEASES: '42 true', PRERELEASE: 'true' }), {
+      assert.deepEqual(run({ TEST_RELEASES: draft, PRERELEASE: 'true' }), {
         status: 0,
-        calls: [
-          ...lookUp,
-          ...attach('42'),
-          `api -X PATCH ${repo}/releases/42 -F draft=false -F prerelease=true`,
-        ],
+        calls: [...lookUp, ...attach('42'), published('42', 'true')],
       });
-      // With no draft, one is made for the tag.
+      // With no draft of the tag, one is made for it; a release of another tag is no draft of it.
       assert.deepEqual(run(), {
         status: 0,
         calls: [
           ...lookUp,
           `api ${repo}/releases -f tag_name=v0.2.0 -f name=v0.2.0 -F draft=true -F generate_release_notes=true`,
           ...attach('99'),
-          `api -X PATCH ${repo}/releases/99 -F draft=false -F prerelease=false`,
+          published('99', 'false'),
         ],
       });
-      // A file an earlier attempt attached is replaced, not refused.
-      const replaced = run({ TEST_RELEASES: '42 true', TEST_ASSET: '7' }).calls;
+      // A file an earlier attempt attached is replaced, before anything is uploaded.
+      const replaced = run({
+        TEST_RELEASES: draft,
+        TEST_ASSETS: JSON.stringify([{ id: 7, name: nuget }]),
+      });
 
-      assert.ok(
-        replaced.indexOf(`api -X DELETE ${repo}/releases/assets/7`) <
-          replaced.findIndex((call) => call.includes(`name=${nuget}`)),
-      );
-      assert.ok(replaced.includes(`api -X DELETE ${repo}/releases/assets/7`));
+      assert.equal(replaced.status, 0);
+      assert.deepEqual(replaced.calls.slice(2, 4), [
+        `api --paginate ${repo}/releases/42/assets?per_page=100`,
+        `api -X DELETE ${repo}/releases/assets/7`,
+      ]);
       // An annotated tag is followed to its commit.
       assert.equal(
-        run({ TEST_REF: 'tag ' + 'b'.repeat(40), TEST_TAG_COMMIT: sha, TEST_RELEASES: '42 true' })
-          .status,
+        run({
+          TEST_REF: JSON.stringify({ object: { type: 'tag', sha: 'b'.repeat(40) } }),
+          TEST_TAG: JSON.stringify({ object: { type: 'commit', sha } }),
+          TEST_RELEASES: draft,
+        }).status,
         0,
       );
 
-      // Nothing is attached or published when the tag no longer names the commit that was built,
-      // when a release of the tag is already published, when the tag has several drafts, or when the
-      // flag is not one.
-      for (const [extra, calls] of [
-        [{ TEST_REF: `commit ${'c'.repeat(40)}` }, 1],
-        [{ TEST_REF: 'tag ' + 'b'.repeat(40), TEST_TAG_COMMIT: 'c'.repeat(40) }, 2],
-        [{ TEST_REF: '' }, 1],
-        [{ TEST_RELEASES: '41 false' }, 2],
-        [{ TEST_RELEASES: '41 false\n42 true' }, 2],
-        [{ TEST_RELEASES: '41 true\n42 true' }, 2],
-        [{ PRERELEASE: '' }, 0],
-        [{ PRERELEASE: 'yes' }, 0],
-      ] as const) {
+      // Each of these stops the step before anything is attached or published: the calls it made
+      // are all lookups.
+      const refusals: [string, Record<string, string>][] = [
+        [
+          'the tag names another commit',
+          { TEST_REF: JSON.stringify({ object: { type: 'commit', sha: 'c'.repeat(40) } }) },
+        ],
+        [
+          'the annotated tag names another commit',
+          {
+            TEST_REF: JSON.stringify({ object: { type: 'tag', sha: 'b'.repeat(40) } }),
+            TEST_TAG: JSON.stringify({ object: { type: 'commit', sha: 'c'.repeat(40) } }),
+          },
+        ],
+        ['the tag is gone', { TEST_REF: '' }],
+        [
+          'the release is published',
+          { TEST_RELEASES: JSON.stringify([release(41, 'v0.2.0', false)]) },
+        ],
+        [
+          'a release is published beside the draft',
+          {
+            TEST_RELEASES: JSON.stringify([
+              release(41, 'v0.2.0', false),
+              release(42, 'v0.2.0', true),
+            ]),
+          },
+        ],
+        [
+          'two drafts',
+          {
+            TEST_RELEASES: JSON.stringify([
+              release(41, 'v0.2.0', true),
+              release(42, 'v0.2.0', true),
+            ]),
+          },
+        ],
+        [
+          'a file on the draft the run does not publish',
+          {
+            TEST_RELEASES: draft,
+            TEST_ASSETS: JSON.stringify([
+              { id: 7, name: 'notes.pdf' },
+              { id: 8, name: nuget },
+            ]),
+          },
+        ],
+        ['an empty flag', { PRERELEASE: '' }],
+        ['a flag that is not one', { PRERELEASE: 'yes' }],
+        ['a branch', { REF_TYPE: 'branch', TAG: 'main' }],
+        // Valid as a ref; inside a filter it would match every release.
+        ['a tag of another shape', { TAG: 'v"or(.draft)or"', TEST_RELEASES: draft }],
+        ['a tag with a path in it', { TAG: 'v0.2.0/../../x' }],
+      ];
+
+      for (const [reason, extra] of refusals) {
         const result = run(extra);
 
-        assert.equal(result.status, 1, JSON.stringify(extra));
-        assert.equal(result.calls.length, calls, JSON.stringify(extra));
+        assert.equal(result.status, 1, reason);
+        assert.ok(
+          result.calls.every(
+            (call) => !/uploads\.github|-X (?:PATCH|DELETE)|tag_name=/u.test(call),
+          ),
+          reason,
+        );
       }
+
+      // A filter given the hostile tag as data, as the step gives it, matches no release of it.
+      assert.equal(
+        spawnSync('jq', ['-r', '.[] | select(.tag_name == env.TAG) | .id'], {
+          input: draft,
+          env: { ...process.env, TAG: 'v"or(.draft)or"' },
+          encoding: 'utf8',
+        }).stdout,
+        '',
+      );
+
+      // An upload that fails stops the step with the release still a draft.
+      const failed = run({ TEST_RELEASES: draft, TEST_FAIL: container });
+
+      assert.equal(failed.status, 1);
+      assert.ok(failed.calls.some((call) => call.includes(`name=${nuget}`)));
+      assert.ok(failed.calls.every((call) => !call.includes('-X PATCH')));
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

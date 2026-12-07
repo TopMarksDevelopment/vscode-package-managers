@@ -483,10 +483,10 @@ the public registry least of all, is asked for the name.
   that the publisher, name, version and channel inside every VSIX are what the commit's own
   manifests say. The job that writes the GitHub release has no secret, can ask for no token and runs
   no code from the repository. It runs only after both registries have everything, checks that the
-  release tag still names the commit that was built, attaches the files to a draft release and
-  publishes the draft last, so a published release's files are never changed and release
-  immutability can be on. No workflow starts from a release event.
-  `src/family/test/workflows.unit.test.ts` checks these rules.
+  run is on a tag of the release shape that still names the commit that was built, refuses a draft
+  holding any file the run does not publish, attaches the files to the draft and publishes it last,
+  so a published release's files are never changed and release immutability can be on. No workflow
+  starts from a release event. `src/family/test/workflows.unit.test.ts` checks these rules.
 - Secrets are scanned with gitleaks on every push to `main`, on every pull request and before
   publishing.
 

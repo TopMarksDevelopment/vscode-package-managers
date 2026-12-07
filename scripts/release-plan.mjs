@@ -27,9 +27,9 @@
 // Each entry is `pre-release:<file>` or `release:<file>`, separated by spaces and in the order to
 // publish; <file> is the VSIX `npm run package` writes to `dist/`. `marketplace` and `openvsx` are
 // each registry's plan; `publish` is every file either of them publishes, once, in an order that
-// suits both, for the checks and the GitHub release. RELEASE_PRERELEASE is the GitHub release's flag,
-// `true` or `false`, or empty when the run publishes no release (a test run). PUBLISH is `true` when the run
-// will publish; a run that will not (a test run) may have nothing new.
+// suits both, for the checks and the GitHub release. RELEASE_PRERELEASE is the GitHub release's
+// flag, `true` or `false`, or empty when the run publishes no release (a test run). PUBLISH is `true`
+// when the run will publish; a run that will not (a test run) may have nothing new.
 
 import { appendFileSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';

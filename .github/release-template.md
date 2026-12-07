@@ -10,7 +10,8 @@
 
 ## Verification
 
-- [ ] CI is green for the release commit, and the release tag is pushed and names it.
+- [ ] CI is green for the release commit, which is on `main`, and the release tag is pushed and
+      names it.
 - [ ] The VSIX installs in a clean Extension Development Host.
 - [ ] The package version matches the release tag.
 - [ ] This release is saved as a draft, not published: Publish, run on the tag with publish on and

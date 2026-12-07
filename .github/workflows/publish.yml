@@ -26,8 +26,8 @@ on:
 # `--oidc`) or from Open VSX (trusted publishing, ovsx's `--trusted-publishing`); see
 # CONTRIBUTING.md, "Releases". Each registry takes a token only from this repository, this file and
 # the `marketplace` environment. The job that attaches files to the release and publishes it is the
-# only one that can write, and can ask for no token. Install scripts are not run in any job, and every action is a
-# commit, not a tag.
+# only one that can write, and can ask for no token. Install scripts are not run in any job, and
+# every action is a commit, not a tag.
 permissions:
   contents: read
 
@@ -44,6 +44,9 @@ env:
   # The only shape of file the plan may name: what `npm run package` writes for a version the
   # Marketplace takes (no leading zero). Each job that reads the plan checks every entry against it.
   VSIX_FILE: '^[a-z0-9-]+-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.vsix$'
+  # The only shape of tag a publishing run may run on, and so of the release it publishes. A ref can
+  # hold quotes and much else, and the tag ends up in API paths.
+  RELEASE_TAG: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
 
 jobs:
   # Builds and tests with no secret, no OIDC token and no cache. What it packages is what the next
@@ -66,14 +69,16 @@ jobs:
         with:
           persist-credentials: false
       # A run that publishes ends by publishing the release of the tag it runs on, from the commit it
-      # built, so it must run on a tag: one started from a branch stops before anything is built.
+      # built, so it must run on a release tag: one started from a branch, or from a tag of another
+      # shape, stops before anything is built.
       - name: Check a publishing run is on a tag
         if: inputs.publish
         env:
           REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
         run: |
-          if [ "$REF_TYPE" != tag ]; then
-            echo "Publishing runs on a release tag: choose it under \"Use workflow from\"." >&2
+          if [ "$REF_TYPE" != tag ] || ! [[ "$TAG" =~ $RELEASE_TAG ]]; then
+            echo "Publishing runs on a release tag (v1.2.3): choose it under \"Use workflow from\"." >&2
             exit 1
           fi
       # Before anything is built: the tree that is packaged must hold no secret. `ci.yml` scanned
@@ -303,31 +308,40 @@ jobs:
           done
         env:
           PLAN: ${{ needs.build.outputs.publish }}
-      # The tag must still name the commit that was built: a published release locks its tag, so a
-      # tag moved during the run would lock the wrong commit. The owner's draft for the tag is used,
-      # or one is made if there is none; a release of the tag that is already published stops the
-      # job, as its files cannot change. Files a failed attempt attached to the draft are replaced.
-      # The flag is the one the plan was checked against, whatever the draft's box says.
+      # The run must be on a release tag that still names the commit that was built: a published
+      # release locks its tag, so a tag moved during the run would lock the wrong commit. The owner's
+      # draft for the tag is used, or one is made if there is none; a release of the tag that is
+      # already published stops the job, as its files cannot change. Every file already on the draft
+      # must be one this run attaches, as anything else would be published and sealed with it; a file
+      # a failed attempt attached is replaced, and any other stops the job rather than being deleted,
+      # as the owner may have put it there. The tag reaches jq as data, never inside a filter. The
+      # flag is the one the plan was checked against, whatever the draft's box says.
       - name: Attach the files to the draft release and publish it
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          REF_TYPE: ${{ github.ref_type }}
           TAG: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           PRERELEASE: ${{ format('{0}', inputs.prerelease) }}
         run: |
+          if [ "$REF_TYPE" != tag ] || ! [[ "$TAG" =~ $RELEASE_TAG ]]; then
+            echo "The run is on the $REF_TYPE $TAG, which is not a release tag." >&2; exit 1
+          fi
           case "$PRERELEASE" in
             true | false) ;;
             *) echo "The pre-release flag is $PRERELEASE, not true or false." >&2; exit 1 ;;
           esac
-          read -r type sha <<< "$(gh api "repos/$REPOSITORY/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')"
+          ref="$(gh api "repos/$REPOSITORY/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"')"
+          read -r type sha <<< "$ref"
           if [ "$type" = tag ]; then
-            sha="$(gh api "repos/$REPOSITORY/git/tags/$sha" --jq .object.sha)"
+            sha="$(gh api "repos/$REPOSITORY/git/tags/$sha" --jq '.object.sha')"
           fi
           if [ "$sha" != "$SHA" ]; then
             echo "The tag $TAG names $sha now, not $SHA, which was built and published." >&2; exit 1
           fi
-          releases="$(gh api --paginate "repos/$REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"")"
+          releases="$(gh api --paginate "repos/$REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"')"
           if grep -q ' false$' <<< "$releases"; then
             echo "A release of $TAG is already published, and its files cannot change." >&2; exit 1
           fi
@@ -336,16 +350,33 @@ jobs:
           fi
           id="${releases%% *}"
           if [ -z "$id" ]; then
-            id="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$TAG" -f name="$TAG" -F draft=true -F generate_release_notes=true --jq .id)"
+            id="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$TAG" -f name="$TAG" \
+              -F draft=true -F generate_release_notes=true --jq '.id')"
           fi
           if ! [[ "$id" =~ ^[1-9][0-9]*$ ]]; then
             echo "The draft release of $TAG has the id $id, which is not one." >&2; exit 1
           fi
-          for file in release/*.vsix; do
-            name="${file#release/}"
-            for asset in $(gh api "repos/$REPOSITORY/releases/$id/assets?per_page=100" --jq ".[] | select(.name == \"$name\") | .id"); do
-              gh api -X DELETE "repos/$REPOSITORY/releases/assets/$asset"
-            done
-            gh api "https://uploads.github.com/repos/$REPOSITORY/releases/$id/assets?name=$name" -H 'Content-Type: application/octet-stream' --input "$file" --jq .name
+          declare -A planned
+          for file in release/*.vsix; do planned["${file#release/}"]=1; done
+          assets="$(gh api --paginate "repos/$REPOSITORY/releases/$id/assets?per_page=100" \
+            --jq '.[] | "\(.id) \(.name)"')"
+          replace=()
+          while read -r asset name; do
+            if [ -z "$asset" ]; then continue; fi
+            if [ -z "$name" ] || [ -z "${planned[$name]+x}" ]; then
+              echo "The draft release of $TAG holds $name, which this run does not publish, and" \
+                "which would be published with it. Remove it from the draft, then use" \
+                "\"Re-run failed jobs\"." >&2
+              exit 1
+            fi
+            replace+=("$asset")
+          done <<< "$assets"
+          for asset in "${replace[@]}"; do
+            gh api -X DELETE "repos/$REPOSITORY/releases/assets/$asset"
           done
-          gh api -X PATCH "repos/$REPOSITORY/releases/$id" -F draft=false -F prerelease="$PRERELEASE" --jq .html_url
+          for file in release/*.vsix; do
+            gh api "https://uploads.github.com/repos/$REPOSITORY/releases/$id/assets?name=${file#release/}" \
+              -H 'Content-Type: application/octet-stream' --input "$file" --jq '.name'
+          done
+          gh api -X PATCH "repos/$REPOSITORY/releases/$id" -F draft=false -F prerelease="$PRERELEASE" \
+            --jq '.html_url'

@@ -140,7 +140,8 @@ dispatch on its tag:
 
 1. Raise the versions and merge to `main` as usual, and wait for CI on `main`.
 2. Tag the commit on `main` and push the tag: `git tag -a v0.2.0 -m v0.2.0 <commit>` and
-   `git push origin v0.2.0`. GitHub's release form makes a new tag only when the release is
+   `git push origin v0.2.0`. The tag must have the shape `v1.2.3`, or `v1.2.3-rc.1`; a run on any
+   other ref stops before it builds. GitHub's release form makes a new tag only when the release is
    published, which is too late for the run.
 3. Optionally, under **Releases**, **Draft a new release**, choose the tag, write the notes from
    `.github/release-template.md` and **Save draft**. Do not **Publish release**. Without a draft,
@@ -190,8 +191,15 @@ from what each registry has; that plan is published as it is, with nothing skipp
   now has.
 - **The release stays a draft until the run succeeds.** A run that fails partway, in either registry
   or while attaching, leaves the release unpublished, and **Re-run failed jobs** finishes it,
-  replacing any file the failed attempt attached. Do not publish the draft by hand in between: once
-  published, its files can no longer be attached and the run stops.
+  replacing any file the failed attempt attached. A file on the draft that the run does not publish
+  stops it rather than being published or deleted: remove the file from the draft, then re-run. Do
+  not publish the draft by hand in between: once published, its files can no longer be attached and
+  the run stops.
+- **If the draft was published by hand anyway,** the registries are not affected: what went out
+  stays out, and a re-run's publishing job skips it. Only the GitHub release is wrong. Either leave
+  it without its VSIX files (its notes can still be edited to say where to get them), or delete the
+  release and its tag and release again under a new patch version: with release immutability on, a
+  deleted release's tag can never be used again.
 - **A re-run replays the run's inputs.** Its `prerelease` flag is the one the run was started with;
   editing the draft's box changes nothing.
 - **A file is skipped by its version alone.** If a version was published by hand in between, the
@@ -234,10 +242,17 @@ policy and select **Create**:
   the first successful exchange activates it for good. A public repository has no such limit.
 - The `marketplace` environment keeps its required reviewers: the policy trusts any run of
   `publish.yml` in that environment, from any branch, so the approval is still the gate. A
-  publishing run runs on its release tag, so restrict the environment's deployment branches and tags
-  to the release tags (`v*`), and turn off "allow administrators to bypass". A tag can name any
-  commit, so before approving a release run, look at the commit it names. No `VSCE_PAT` secret is
-  needed; delete one if it was made.
+  publishing run runs on its release tag, so under **Deployment branches and tags** choose
+  **Selected branches and tags** and add one rule of type **Tag**, `v*`, and nothing else; turn off
+  "allow administrators to bypass". If the repository ever has more than one maintainer, turn on
+  **Prevent self-review** too. No `VSCE_PAT` secret is needed; delete one if it was made.
+- **Release tags are the way into that environment,** so only the owner may make or move one: under
+  **Settings**, **Rules**, **Rulesets**, a tag ruleset, **Active**, targeting `v*`, with **Restrict
+  creations**, **Restrict updates** and **Restrict deletions** on, and only the repository admin
+  role in its bypass list.
+- **A tag can name any commit.** Before approving a release run, confirm that the commit the tag
+  names is on `main`: the run's summary shows the commit, and `git branch -r --contains <commit>`
+  lists `origin/main` for it.
 
 **To release one manager,** say a NuGet fix: raise only the NuGet manager's patch version (`0.1.0`
 to `0.1.1` keeps it a pre-release; `0.2.0` to `0.2.1` keeps it a release), and publish a release as
