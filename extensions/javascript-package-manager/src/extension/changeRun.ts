@@ -1,6 +1,7 @@
 import { runSteps, withStoppedNotice } from '../../../../src/family/extension/steppedRun';
 import { filterToolOutput } from '../../../../src/family/extension/toolOutput';
 import type { Report, SteppedRun } from '../../../../src/family/extension/steppedRun';
+import { namesInBrief } from '../../../../src/family/text';
 import { buildInvocation } from './commands';
 import type { CommandRunner } from './commands';
 import type { PlannedChange } from './installPlan';
@@ -60,7 +61,7 @@ export function reportChanges(
     failures.length > 0
       ? {
           level: 'error',
-          message: `${title} failed in ${failures.join(', ')}. See the output channel for the command output.`,
+          message: `${title} failed in ${namesInBrief(failures)}. See the output channel for the command output.`,
         }
       : { level: 'information', message: `${title} finished.` },
     notRun,

@@ -1,3 +1,4 @@
+import { capProjects } from '../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { DependencyReference, ProjectSummary } from '../shared/model';
 import { abandonedNotice } from './abandoned';
@@ -45,10 +46,11 @@ export async function discoverProjects(files: WorkspaceFiles): Promise<Discovery
   const locations = [...(await files.findManifests())].sort((left, right) =>
     files.displayPath(left).localeCompare(files.displayPath(right)),
   );
-  const warnings: string[] = [];
+  const capped = capProjects(locations, 'composer.json files');
+  const warnings: string[] = capped.warning ? [capped.warning] : [];
   const candidates: Candidate[] = [];
 
-  for (const location of locations) {
+  for (const location of capped.read) {
     const text = await files.readText(location);
 
     if (text === undefined) {

@@ -14,6 +14,7 @@ import {
   readEditableText,
   writeRefusal,
 } from '../../../../src/family/extension/fileWrites';
+import { namesInBrief } from '../../../../src/family/text';
 import { MAX_MANIFEST_CHARACTERS } from './manifest';
 import { setString } from './tomlEdit';
 import { compareVersions, parseVersion } from './versions';
@@ -377,12 +378,12 @@ function reportOutcomes(
   );
 
   if (failed.length > 0) {
-    const where = failed
-      .map(
+    const where = namesInBrief(
+      failed.map(
         ({ failure, outcome }) =>
           `${outcome.step.project.name} (exit code ${String(failure.code)})`,
-      )
-      .join(', ');
+      ),
+    );
     const said = failed[0]?.failure.summary;
     const changed = failed.flatMap(({ outcome }) => outcome.differences);
 

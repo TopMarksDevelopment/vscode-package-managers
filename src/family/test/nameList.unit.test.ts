@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 
 import { JSDOM } from 'jsdom';
 
+import { NAMES_SHOWN, namesInBrief } from '../text';
 import { el } from '../webview/dom';
 import {
-  NAMES_SHOWN,
   namedSentence,
-  namesInBrief,
   needsShowAll,
   renderNamedNotice,
   renderNamedText,

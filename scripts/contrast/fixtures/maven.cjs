@@ -387,6 +387,19 @@ const details = (id, requestId) => ({
   type: 'packageDetails',
 });
 
+// Enough packages not checked that the sentence keeps the rest behind Show all, so the audit measures
+// that control (the link colour of its summary, and its list) in each manager, closed and open.
+states.manyUnchecked = {
+  ...base,
+  packages: base.packages.map((entry) => ({
+    ...entry,
+    installs: entry.installs.map((install) => ({
+      ...install,
+      vulnerabilityGap: 'An advisory could not be read.',
+    })),
+  })),
+};
+
 exports.initial = 'normal';
 exports.reply = (message, current) => {
   switch (message.type) {
@@ -515,6 +528,11 @@ exports.plan = [
   { reduceMotion: false },
   { state: 'untrusted' },
   { probe: 'Untrusted workspace' },
+  { state: 'manyUnchecked' },
+  tab('vulnerable'),
+  { probe: 'Vulnerable, many not checked' },
+  { click: '[data-key="show-all:unchecked-vulnerable"]' },
+  { probe: 'Vulnerable, many not checked, Show all open' },
   { state: 'failed' },
   { probe: 'Load failed' },
 ];

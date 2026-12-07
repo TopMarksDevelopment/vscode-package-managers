@@ -132,7 +132,7 @@ including the ones that are only features not built yet:
 ### Very large repositories
 
 - **What you see:** past 1,000 project files of one kind, only 1,000 are read, with a warning
-  (JavaScript, Go, Python, Maven and Dart; Cargo lists none, as
+  (NuGet, JavaScript, Composer, Go, Python, Maven and Dart; Cargo lists none, as
   [below](#very-large-cargo-workspaces-list-no-projects)). Packages past the first 1,000 are marked
   as not looked up (Cargo, Go, Python, Maven and Dart), and a very large repository is slow to list.
 - **Why:** the repository chooses how many dependencies it declares, and each is a request. The cap

@@ -38,7 +38,7 @@ import type {
   RegistrySource,
   SearchResultItem,
 } from '../shared/model';
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import type { CargoLocator, CargoStatus } from './cargoExecutable';
 import { workspaceCargoRunner } from './cargoRunner';
 import {
@@ -566,7 +566,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     const projects = (await this.discover()).projects;
     const plan = planCreateLock({ projects, projectUris });
-    const names = plan.steps.map((step) => step.project.name).join(', ');
+    const names = namesInBrief(plan.steps.map((step) => step.project.name));
 
     await this.apply(`Creating Cargo.lock${names ? ` in ${names}` : ''}`, plan, executable);
   }
@@ -584,7 +584,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       projects: this.projects,
       projectUris,
     });
-    const where = plan.steps.map((step) => step.project.name).join(', ');
+    const where = namesInBrief(plan.steps.map((step) => step.project.name));
 
     if (
       plan.steps.length > 0 &&
@@ -906,7 +906,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const lines = edits.map(({ change, step }) => {
       const members = step.affects ?? [];
 
-      return `${change.key} = "${change.requirement}" in ${step.project.name}${members.length > 0 ? `, inherited by ${members.join(', ')}` : ''}.`;
+      return `${change.key} = "${change.requirement}" in ${step.project.name}${members.length > 0 ? `, inherited by ${namesInBrief(members)}` : ''}.`;
     });
 
     return this.dependencies.ui.confirm(

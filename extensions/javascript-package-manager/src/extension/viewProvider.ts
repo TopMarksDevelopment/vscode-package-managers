@@ -27,7 +27,7 @@ import {
 } from '../../../../src/family/extension/holds';
 import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import type {
   ExtensionToWebviewMessage,
   InstallSection,
@@ -763,7 +763,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    const where = projects.map((project) => project.name).join(', ');
+    const where = namesInBrief(projects.map((project) => project.name));
     const confirmed = await this.dependencies.ui.confirm(
       `Remove ${id} from ${formatCount(projects.length, 'project')}?`,
       `The package manager will remove it from ${where}.`,

@@ -16,7 +16,7 @@ import {
 import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
 import { vscodeUserInteraction } from '../../../../src/family/extension/userInteraction';
 import { localFolderPaths } from '../../../../src/family/extension/workspaceFolder';
@@ -513,7 +513,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const shared = [...new Set(plan.steps.flatMap((step) => step.sharedWith))];
 
     return shared.length > 0
-      ? ` The lock is shared with ${shared.join(', ')}, in the same workspace, so their versions may move too.`
+      ? ` The lock is shared with ${namesInBrief(shared)}, in the same workspace, so their versions may move too.`
       : '';
   }
 
@@ -548,7 +548,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const plan = planUninstall(this.planContext(), { id, projectUris });
-    const where = [...new Set(plan.steps.map((step) => step.project.name))].join(', ');
+    const where = namesInBrief([...new Set(plan.steps.map((step) => step.project.name))]);
 
     if (
       await this.confirmed(

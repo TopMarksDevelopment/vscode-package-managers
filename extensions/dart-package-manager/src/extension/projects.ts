@@ -1,5 +1,6 @@
 import { globMatches } from '../../../../src/family/extension/glob';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
+import { namesInBrief } from '../../../../src/family/text';
 import type {
   DependencyReference,
   DependencySection,
@@ -551,10 +552,12 @@ function staleReason(
         .map(([name]) => name)
     : [];
   const parts = [
-    ...(mismatched.length > 0 ? [`it does not record ${listNames(mismatched)} as declared`] : []),
+    ...(mismatched.length > 0
+      ? [`it does not record ${namesInBrief(mismatched)} as declared`]
+      : []),
     ...(undeclared.length > 0
       ? [
-          `it still records ${listNames(undeclared)}, which no longer ${undeclared.length === 1 ? 'is' : 'are'} declared`,
+          `it still records ${namesInBrief(undeclared)}, which no longer ${undeclared.length === 1 ? 'is' : 'are'} declared`,
         ]
       : []),
   ];
@@ -562,12 +565,6 @@ function staleReason(
   return parts.length > 0
     ? `pubspec.lock does not match the pubspec: ${parts.join(', and ')}. Run pub get, or make a change that resolves the project again, before updating within a constraint.`
     : undefined;
-}
-
-function listNames(names: readonly string[]): string {
-  const shown = names.slice(0, 5).join(', ');
-
-  return names.length > 5 ? `${shown} and ${String(names.length - 5)} more` : shown;
 }
 
 /** Whether a locked version is one the declaration's constraint allows; undefined when unknown. */

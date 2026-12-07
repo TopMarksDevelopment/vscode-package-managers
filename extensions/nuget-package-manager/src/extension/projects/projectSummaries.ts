@@ -1,3 +1,4 @@
+import { capProjects } from '../../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../../src/family/extension/sourcePlace';
 import type { ProjectSummary } from '../../shared/model';
 import type { ProjectFileSystem } from './projectContext';
@@ -15,8 +16,15 @@ export async function summarizeProjects(
 ): Promise<ProjectDiscoveryResult> {
   const loader = new MsbuildFileLoader(fileSystem);
   const warnings: string[] = [];
+  // Sorted before the cap, as the list is, so the projects read are the first ones listed.
+  const capped = capProjects(
+    [...locations].sort((left, right) =>
+      fileSystem.displayPath(left).localeCompare(fileSystem.displayPath(right)),
+    ),
+    '.csproj, .fsproj and .vbproj files',
+  );
   const projects = await Promise.all(
-    locations.map(async (location): Promise<ProjectSummary | undefined> => {
+    capped.read.map(async (location): Promise<ProjectSummary | undefined> => {
       try {
         const context = await loader.loadProjectContext(location);
         const resolved = resolveProjectPackages(context);
@@ -48,7 +56,7 @@ export async function summarizeProjects(
     projects: projects
       .filter((project): project is ProjectSummary => project !== undefined)
       .sort((left, right) => left.relativePath.localeCompare(right.relativePath)),
-    warnings: [...new Set(warnings)].sort(),
+    warnings: [...(capped.warning ? [capped.warning] : []), ...[...new Set(warnings)].sort()],
   };
 }
 
