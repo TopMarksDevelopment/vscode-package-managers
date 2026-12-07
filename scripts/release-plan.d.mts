@@ -69,3 +69,22 @@ export function readManifests(): {
   version: string;
   dependencies: string[];
 }[];
+
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+export function askMarketplace(
+  ids: readonly string[],
+  fetchImpl: Fetch,
+): Promise<Map<string, MarketplaceVersion[]>>;
+
+export function askOpenVsx(
+  ids: readonly string[],
+  fetchImpl: Fetch,
+): Promise<Map<string, MarketplaceVersion[]>>;
+
+export function main(options?: {
+  env?: Record<string, string | undefined>;
+  fetch?: Fetch;
+  manifests?: ReturnType<typeof readManifests>;
+  log?: (line: string) => void;
+}): Promise<void>;

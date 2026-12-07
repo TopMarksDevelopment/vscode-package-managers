@@ -126,13 +126,14 @@ describe('the GitHub workflows', () => {
   });
 
   it('let one job ask for an OIDC token, behind the environment, that builds and tests nothing', () => {
-    // Trusted Publishing: no credential for either registry is stored, in any workflow. OVSX_PAT is
-    // named only by the step that refuses to run when it is set, as ovsx would prefer it.
+    // Trusted Publishing: no credential for either registry is stored, in any workflow. ovsx's
+    // variables are named only by the step that refuses to run when one is set: none is set, as a
+    // token, an ID token, a registry or an audience would steer it away from trusted publishing.
     for (const { name, text } of workflows) {
       assert.doesNotMatch(text, /VSCE_PAT|secrets\.|--pat\b|--azure-credential/u, name);
       assert.doesNotMatch(
         text,
-        /^\s*OVSX_PAT\s*:|OVSX_PAT=|OVSX_(?:ID_TOKEN|REGISTRY_URL)|ovsx .*\s-p\s/mu,
+        /^\s*OVSX_\w+\s*:|OVSX_\w+=|OIDC_AUDIENCE\s*[:=]|ovsx .*\s(?:-p|--pat|--idToken)\b/mu,
         name,
       );
       // Not for the whole workflow: only a job may be given it.
@@ -285,6 +286,13 @@ describe('the GitHub workflows', () => {
     }
   });
 
+  it('run one Publish at a time, so two runs cannot plan the same files', () => {
+    const text = workflowText('publish.yml');
+    const head = text.slice(0, text.indexOf('\njobs:\n'));
+
+    assert.match(head, /^concurrency:\n {2}group: publish\n {2}cancel-in-progress: false$/mu);
+  });
+
   it('pin ovsx, with its hash, at a version that has trusted publishing', () => {
     const lock = JSON.parse(readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')) as {
       packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
@@ -367,11 +375,11 @@ describe('the GitHub workflows', () => {
     // Each registry publishes its own plan, and the check sees all three.
     assert.match(
       runEnv(publish, 'Publish to Visual Studio Marketplace'),
-      /^PLAN: \$\{\{ needs\.build\.outputs\.marketplace \}\}$/u,
+      /^PLAN: \$\{\{ needs\.build\.outputs\.marketplace \}\}$/mu,
     );
     assert.match(
       runEnv(publish, 'Publish to Open VSX'),
-      /^PLAN: \$\{\{ needs\.build\.outputs\.openvsx \}\}$/u,
+      /^PLAN: \$\{\{ needs\.build\.outputs\.openvsx \}\}$/mu,
     );
     for (const output of ['marketplace', 'openvsx', 'publish']) {
       assert.match(
@@ -403,7 +411,7 @@ describe('the GitHub workflows', () => {
     assert.equal(publishes.length, 1);
     assert.match(
       publishes[0]?.[0] ?? '',
-      /^vsce publish --oidc "\$\{channel\[@\]\}" --packagePath "dist\/\$file"$/u,
+      /^vsce publish --oidc "\$\{channel\[@\]\}" "\$\{again\[@\]\}" --packagePath "dist\/\$file"$/u,
     );
 
     for (const { name, text } of workflows) {
@@ -427,13 +435,19 @@ describe('the GitHub workflows', () => {
     assert.equal(openVsx.length, 1);
     assert.match(
       openVsx[0]?.[0] ?? '',
-      /^ovsx publish --trusted-publishing --packagePath "dist\/\$\{entry#\*:\}"$/u,
+      // The registry and the audience are given, so neither the environment nor the registry's
+      // `/api/version` can choose them: the Marketplace trusts tokens from this same job.
+      /^ovsx publish --registryUrl https:\/\/open-vsx\.org --oidcAudience https:\/\/open-vsx\.org --trusted-publishing "\$\{again\[@\]\}" --packagePath "dist\/\$\{entry#\*:\}"$/u,
     );
     assert.ok(stepAt(publish, /ovsx publish/u) > stepAt(publish, /vsce publish/u));
     for (const { name, text } of workflows) {
       // Every command that runs ovsx, not a comment about it.
       for (const [command] of text.matchAll(/^(?! *#).*\bovsx\b.*$/gmu)) {
-        assert.match(command, /^ +npx --no-install ovsx publish --trusted-publishing\b/u, name);
+        assert.match(
+          command,
+          /^ +npx --no-install ovsx publish --registryUrl https:\/\/open-vsx\.org --oidcAudience https:\/\/open-vsx\.org --trusted-publishing /u,
+          name,
+        );
       }
     }
     // The pinned ovsx, as vsce is: `npx --no-install` runs only what `npm ci` installed.
@@ -441,8 +455,19 @@ describe('the GitHub workflows', () => {
       assert.match(command, /^npx --no-install (?:vsce|ovsx) publish /u, command);
     }
     const ovsxStep = runOf(publish, 'Publish to Open VSX');
-    assert.ok(ovsxStep.indexOf('OVSX_PAT') >= 0);
+    assert.match(
+      ovsxStep,
+      /^for name in OVSX_PAT OVSX_ID_TOKEN OVSX_REGISTRY_URL OVSX_OIDC_AUDIENCE OVSX_USERNAME OVSX_PASSWORD; do$/mu,
+    );
     assert.ok(ovsxStep.indexOf('OVSX_PAT') < ovsxStep.indexOf('ovsx publish'));
+    // A later attempt keeps the first attempt's plan, and skips what a registry already has.
+    for (const step of ['Publish to Visual Studio Marketplace', 'Publish to Open VSX']) {
+      assert.match(
+        runOf(publish, step),
+        /^if \[ "\$ATTEMPT" != 1 \]; then again=\(--skip-duplicate\); fi$/mu,
+      );
+      assert.match(runEnv(publish, step), /^ATTEMPT: \$\{\{ github\.run_attempt \}\}$/mu);
+    }
 
     // The release lists what was published, not everything that was built, and checks each entry
     // itself rather than relying on the publish job having run first.
@@ -479,14 +504,17 @@ describe('the GitHub workflows', () => {
 
       const run = (plan: string, script = marketplace, extra: Record<string, string> = {}) => {
         rmSync(log, { force: true });
-        const env = { ...process.env };
-        delete env['OVSX_PAT'];
+        // Whatever the machine running the tests has set, the step sees no ovsx variable.
+        const env = Object.fromEntries(
+          Object.entries(process.env).filter(([key]) => !key.startsWith('OVSX_')),
+        );
         const result = spawnSync('bash', ['-e', '-c', script], {
           env: {
             ...env,
             PATH: `${folder}${path.delimiter}${process.env.PATH ?? ''}`,
             PLAN: plan,
             VSIX_FILE: pattern,
+            ATTEMPT: '1',
             ...extra,
           },
           encoding: 'utf8',
@@ -500,6 +528,7 @@ describe('the GitHub workflows', () => {
 
       const container = 'top-marks-package-managers-0.1.0.vsix';
       const nuget = 'top-marks-nuget-package-manager-0.2.0.vsix';
+      const ovsxFlags = '--registryUrl https://open-vsx.org --oidcAudience https://open-vsx.org';
 
       assert.deepEqual(run(`pre-release:${container} release:${nuget}`), {
         status: 0,
@@ -512,8 +541,22 @@ describe('the GitHub workflows', () => {
       assert.deepEqual(run(`pre-release:${container} release:${nuget}`, openVsx), {
         status: 0,
         published: [
-          `--no-install ovsx publish --trusted-publishing --packagePath dist/${container}`,
-          `--no-install ovsx publish --trusted-publishing --packagePath dist/${nuget}`,
+          `--no-install ovsx publish ${ovsxFlags} --trusted-publishing --packagePath dist/${container}`,
+          `--no-install ovsx publish ${ovsxFlags} --trusted-publishing --packagePath dist/${nuget}`,
+        ],
+      });
+
+      // A second attempt publishes the same plan, and skips what an earlier attempt published.
+      assert.deepEqual(run(`release:${nuget}`, marketplace, { ATTEMPT: '2' }), {
+        status: 0,
+        published: [
+          `--no-install vsce publish --oidc --skip-duplicate --packagePath dist/${nuget}`,
+        ],
+      });
+      assert.deepEqual(run(`release:${nuget}`, openVsx, { ATTEMPT: '2' }), {
+        status: 0,
+        published: [
+          `--no-install ovsx publish ${ovsxFlags} --trusted-publishing --skip-duplicate --packagePath dist/${nuget}`,
         ],
       });
 
@@ -535,11 +578,21 @@ describe('the GitHub workflows', () => {
         assert.deepEqual(run('', script), { status: 0, published: [] });
       }
 
-      // A token would be used in place of trusted publishing, so its presence stops the step.
-      assert.deepEqual(run(`pre-release:${container}`, openVsx, { OVSX_PAT: 'x' }), {
-        status: 1,
-        published: [],
-      });
+      // Each of these would steer ovsx away from trusted publishing to Open VSX, so stops the step.
+      for (const name of [
+        'OVSX_PAT',
+        'OVSX_ID_TOKEN',
+        'OVSX_REGISTRY_URL',
+        'OVSX_OIDC_AUDIENCE',
+        'OVSX_USERNAME',
+        'OVSX_PASSWORD',
+      ]) {
+        assert.deepEqual(
+          run(`pre-release:${container}`, openVsx, { [name]: 'x' }),
+          { status: 1, published: [] },
+          name,
+        );
+      }
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

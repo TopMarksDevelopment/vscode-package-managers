@@ -23,6 +23,12 @@ on:
 permissions:
   contents: read
 
+# One run at a time, whatever its ref: two runs planning at once would both see a version missing and
+# both try to publish it. A run that starts while another is going waits for it, and plans then.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 env:
   # The only shape of file the plan may name: what `npm run package` writes for a version the
   # Marketplace takes (no leading zero). Each job that reads the plan checks every entry against it.
@@ -98,8 +104,11 @@ jobs:
   # this repository, this workflow and the `marketplace` environment, so a token from anywhere else
   # is refused. It builds, tests and runs nothing from the repository, and decides nothing: it
   # publishes the files the build made, to each registry those the build chose for it, on the
-  # channels and in the order the build chose. The Marketplace goes first; a run that fails on
-  # either is run again whole ("Re-run all jobs"), so the build plans again from what each has.
+  # channels and in the order the build chose. The Marketplace goes first. A run that fails partway
+  # is run again with "Re-run failed jobs": the build is not run again, so its plan still holds
+  # everything the release introduced, which the check, the release flag and the attached files
+  # are judged by. From the second attempt on, each registry skips a file it already has, rather
+  # than refusing it.
   publish:
     name: Publish to the Marketplace and Open VSX
     needs: build
@@ -148,11 +157,14 @@ jobs:
       # Each registry's plan is `pre-release:<file>` or `release:<file>` entries, the container first
       # when it is in the run, and may be empty when that registry has every version already. Every
       # entry is checked before the first is published, so a bad one publishes nothing. Each GitHub
-      # OIDC token can be exchanged once, and the credential lasts 15 minutes: vsce (4.1.0,
+      # OIDC token can be exchanged once, and the credential lasts 15 minutes: vsce (4.1.1,
       # `oidc.js`) asks GitHub for a new token and exchanges it for every file it publishes, so each
-      # pass of the second loop has its own.
+      # pass of the second loop has its own. On a later attempt vsce looks the version up first and
+      # skips it if the Marketplace has it, which an earlier attempt may have published.
       - name: Publish to Visual Studio Marketplace
         run: |
+          again=()
+          if [ "$ATTEMPT" != 1 ]; then again=(--skip-duplicate); fi
           read -ra entries <<< "$PLAN"
           for entry in "${entries[@]}"; do
             case "$entry" in
@@ -170,21 +182,32 @@ jobs:
               release:*) channel=() ;;
             esac
             file="${entry#*:}"
-            npx --no-install vsce publish --oidc "${channel[@]}" --packagePath "dist/$file"
+            npx --no-install vsce publish --oidc "${channel[@]}" "${again[@]}" --packagePath "dist/$file"
           done
         env:
           PLAN: ${{ needs.build.outputs.marketplace }}
+          ATTEMPT: ${{ github.run_attempt }}
       # `--trusted-publishing` makes ovsx fail rather than ask for a token; it exchanges a GitHub OIDC
       # token for one that can publish only that extension, for minutes (1.4.0,
-      # `trusted-publishing.js`). An OVSX_PAT would take precedence over it, so none is set anywhere,
-      # and the step stops if the runner has one. No channel flag: ovsx ignores `--pre-release` for a
-      # file it did not package, and Open VSX takes the channel from the VSIX manifest, which `npm
-      # run package` set from the version and the check above confirmed matches the plan.
+      # `trusted-publishing.js`). The registry and the token's audience are given, not taken from
+      # the environment or from the registry: ovsx would otherwise ask GitHub for a token for
+      # whatever audience the registry's `/api/version` names, and the Marketplace trusts tokens from
+      # this same job. Variables that would steer ovsx another way (a token, which takes precedence,
+      # an ID token, a registry, an audience, a login) are set nowhere, and the step stops if the
+      # runner has one. No channel flag: ovsx ignores `--pre-release` for a file it did not package,
+      # and Open VSX takes the channel from the VSIX manifest, which the build's packaging set from
+      # the version and the check above confirmed matches the plan. On a later attempt, a version Open
+      # VSX already has is skipped.
       - name: Publish to Open VSX
         run: |
-          if [ -n "${OVSX_PAT:-}" ]; then
-            echo "OVSX_PAT is set, and would be used instead of trusted publishing." >&2; exit 1
-          fi
+          for name in OVSX_PAT OVSX_ID_TOKEN OVSX_REGISTRY_URL OVSX_OIDC_AUDIENCE OVSX_USERNAME OVSX_PASSWORD; do
+            if [ -n "${!name:-}" ]; then
+              echo "$name is set, and would steer publishing away from trusted publishing." >&2
+              exit 1
+            fi
+          done
+          again=()
+          if [ "$ATTEMPT" != 1 ]; then again=(--skip-duplicate); fi
           read -ra entries <<< "$PLAN"
           for entry in "${entries[@]}"; do
             case "$entry" in
@@ -197,10 +220,11 @@ jobs:
             fi
           done
           for entry in "${entries[@]}"; do
-            npx --no-install ovsx publish --trusted-publishing --packagePath "dist/${entry#*:}"
+            npx --no-install ovsx publish --registryUrl https://open-vsx.org --oidcAudience https://open-vsx.org --trusted-publishing "${again[@]}" --packagePath "dist/${entry#*:}"
           done
         env:
           PLAN: ${{ needs.build.outputs.openvsx }}
+          ATTEMPT: ${{ github.run_attempt }}
 
   # Attaches to a release the files it published. It can write to the repository, so it has no
   # secret, can ask for no OIDC token, and runs no code from it.

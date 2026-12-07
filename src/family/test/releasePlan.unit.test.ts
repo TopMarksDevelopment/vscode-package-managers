@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import {
   formatPlan,
   isPreRelease,
+  main,
+  askOpenVsx,
   checkOpenVsxNamespace,
   marketplaceQuery,
   openVsxQuery,
@@ -50,17 +53,26 @@ function registry(
   );
 }
 
-/** A plan where both registries have `published`, unless Open VSX is given its own. */
+/**
+ * A plan where both registries have `published`, unless Open VSX is given its own. By default Open
+ * VSX also has an old pre-release of every extension it would otherwise lack, as it must have one
+ * before trusted publishing can publish there; the tests of the Marketplace's rules are not about
+ * that.
+ */
 function plan(
   extensions: readonly Extension[],
   published: Record<string, readonly string[]> = {},
   releasePrerelease?: boolean,
   publishing = true,
-  openVsx: Record<string, readonly string[]> = published,
+  openVsx?: Record<string, readonly string[]>,
 ) {
+  const ids = extensions.flatMap(({ id, dependencies }) => [id, ...dependencies]);
+  const openVsxVersions =
+    openVsx ?? Object.fromEntries(ids.map((id) => [id, published[id] ?? ['0.0.1-pre']]));
+
   return releasePlan({
     extensions,
-    published: { marketplace: registry(published), openVsx: registry(openVsx) },
+    published: { marketplace: registry(published), openVsx: registry(openVsxVersions) },
     releasePrerelease,
     publishing,
   });
@@ -309,6 +321,7 @@ describe('the release plan', () => {
       const result = plan(extensions, everything, true, true, {
         [CONTAINER]: ['0.1.0-pre'],
         [manager('nuget', '').id]: ['0.1.1-pre'],
+        [manager('dart', '').id]: ['0.0.9-pre'],
       });
 
       assert.deepEqual(result.marketplace.publish, []);
@@ -336,7 +349,11 @@ describe('the release plan', () => {
         { [CONTAINER]: ['0.1.0-pre'], [manager('dart', '').id]: ['0.1.0-pre'] },
         true,
         true,
-        { [manager('nuget', '').id]: ['0.1.1-pre'] },
+        {
+          [CONTAINER]: ['0.0.9-pre'],
+          [manager('nuget', '').id]: ['0.1.1-pre'],
+          [manager('dart', '').id]: ['0.0.9-pre'],
+        },
       );
 
       assert.deepEqual(names(result.marketplace.publish), ['top-marks-nuget-package-manager']);
@@ -352,12 +369,47 @@ describe('the release plan', () => {
       );
     });
 
+    it('refuses to send Open VSX an extension it has no version of, which it cannot trust yet', () => {
+      // Open VSX as it is before the owner's first publish by hand: nothing at all.
+      assert.throws(
+        () => plan(extensions, { [CONTAINER]: ['0.1.0-pre'] }, true, true, {}),
+        /^Error: Nothing was published: Open VSX has no version of TopMarksDevelopment\.top-marks-package-managers, TopMarksDevelopment\.top-marks-nuget-package-manager, TopMarksDevelopment\.top-marks-dart-package-manager, so it can have no trusted publisher there.*Publish a version of each once by hand/u,
+      );
+      // A new manager added to a suite Open VSX already has.
+      assert.throws(
+        () =>
+          plan(extensions, {}, true, true, {
+            [CONTAINER]: ['0.0.9-pre'],
+            [manager('nuget', '').id]: ['0.0.9-pre'],
+          }),
+        /Open VSX has no version of TopMarksDevelopment\.top-marks-dart-package-manager, so/u,
+      );
+      // A test run publishes nothing, so it plans as usual.
+      assert.equal(plan(extensions, {}, undefined, false, {}).openVsx.publish.length, 3);
+      // Every extension once on Open VSX: a newer version goes out by trusted publishing.
+      assert.equal(
+        plan(extensions, everything, true, true, {
+          [CONTAINER]: ['0.0.1-pre'],
+          [manager('nuget', '').id]: ['0.0.1-pre'],
+          [manager('dart', '').id]: ['0.0.1-pre'],
+        }).openVsx.publish.length,
+        3,
+      );
+    });
+
     it('fails a run only when neither registry lacks anything, naming both', () => {
       assert.throws(
         () => plan(extensions, everything),
         /nothing to publish: every extension is at a version the Marketplace and Open VSX already have/u,
       );
-      assert.equal(plan(extensions, everything, true, true, {}).publish.length, 3);
+      assert.equal(
+        plan(extensions, everything, true, true, {
+          [CONTAINER]: ['0.0.9-pre'],
+          [manager('nuget', '').id]: ['0.0.9-pre'],
+          [manager('dart', '').id]: ['0.0.9-pre'],
+        }).publish.length,
+        3,
+      );
     });
 
     it('applies the version rule to each registry with its own versions', () => {
@@ -378,11 +430,15 @@ describe('the release plan', () => {
         () =>
           plan(extensions, { [CONTAINER]: ['0.2.0', '0.1.0-pre'] }, false, true, {
             [CONTAINER]: ['0.1.0-pre'],
+            [manager('nuget', '').id]: ['0.1.0-pre'],
           }),
         /^Error: Nothing was published: top-marks-nuget-package-manager 0\.2\.0 \(release\) is a release and needs a release of TopMarksDevelopment\.top-marks-package-managers, which is not in this run nor on Open VSX\.$/u,
       );
       assert.throws(
-        () => plan([manager('dart', '0.1.0')], { [CONTAINER]: ['0.1.0-pre'] }, true, true, {}),
+        () =>
+          plan([manager('dart', '0.1.0')], { [CONTAINER]: ['0.1.0-pre'] }, true, true, {
+            [manager('dart', '').id]: ['0.0.9-pre'],
+          }),
         /which is neither in this run nor on Open VSX\.$/u,
       );
       // Unchanged on Open VSX, where the container is released: only the Marketplace's rule counts.
@@ -402,7 +458,11 @@ describe('the release plan', () => {
         [CONTAINER]: ['0.2.0'],
         [manager('nuget', '').id]: ['0.2.0'],
       };
-      const openVsx = { [CONTAINER]: ['0.2.0'] };
+      const openVsx = {
+        [CONTAINER]: ['0.2.0'],
+        [manager('nuget', '').id]: ['0.1.0-pre'],
+        [manager('dart', '').id]: ['0.1.0-pre'],
+      };
 
       assert.throws(() => plan(extensions, published, true, true, openVsx), /\(release\)/u);
       assert.equal(plan(extensions, published, false, true, openVsx).publish.length, 2);
@@ -652,5 +712,272 @@ describe('reading Open VSX', () => {
 
       assert.equal(manifest.publisher, PUBLISHER, folder);
     }
+  });
+});
+
+describe('asking the registries', () => {
+  type Call = { url: string; init: RequestInit };
+
+  /** A stand-in `fetch` that answers from `route` and writes down each request. */
+  function fakeFetch(route: (url: URL, init: RequestInit) => Response | Promise<Response>) {
+    const calls: Call[] = [];
+    const fetchImpl = async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return route(new URL(url), init);
+    };
+
+    return { calls, fetchImpl };
+  }
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  const entry = (version: string, preRelease: boolean, targetPlatform = 'universal') => ({
+    namespace: PUBLISHER,
+    name: 'top-marks-package-managers',
+    version,
+    preRelease,
+    targetPlatform,
+  });
+
+  describe('Open VSX', () => {
+    it('reads every page, however short, and each version once, with a time limit on each', async () => {
+      // Three entries in all, the first page holding two: a short page that is not the last.
+      const { calls, fetchImpl } = fakeFetch((url) =>
+        url.searchParams.get('offset') === '0'
+          ? json({
+              offset: 0,
+              totalSize: 3,
+              extensions: [entry('0.3.0', true), entry('0.2.0', false)],
+            })
+          : json({ offset: 2, totalSize: 3, extensions: [entry('0.3.0', true, 'linux-x64')] }),
+      );
+      const found = await askOpenVsx([CONTAINER], fetchImpl);
+
+      assert.deepEqual(found.get(CONTAINER.toLowerCase()), [
+        { version: '0.3.0', preRelease: true },
+        { version: '0.2.0', preRelease: false },
+      ]);
+      assert.deepEqual(
+        calls.map(({ url }) => new URL(url).searchParams.get('offset')),
+        ['0', '2'],
+      );
+      for (const { init } of calls) {
+        assert.ok(init.signal instanceof AbortSignal);
+      }
+    });
+
+    it('asks for each extension, and takes one it does not have as having none', async () => {
+      const { calls, fetchImpl } = fakeFetch(() =>
+        json({ offset: 0, totalSize: 0, extensions: [] }),
+      );
+      const ids = [CONTAINER, `${PUBLISHER}.top-marks-nuget-package-manager`];
+      const found = await askOpenVsx(ids, fetchImpl);
+
+      assert.deepEqual(
+        [...found],
+        [
+          [ids[0]?.toLowerCase(), []],
+          [ids[1]?.toLowerCase(), []],
+        ],
+      );
+      assert.deepEqual(
+        calls.map(({ url }) => new URL(url).searchParams.get('extensionId')),
+        ids,
+      );
+    });
+
+    it('stops, and publishes nothing, when it cannot read every version', async () => {
+      const cases: [string, () => Response | Promise<Response>, RegExp][] = [
+        [
+          'a page that lists more than it gives',
+          () => json({ offset: 0, totalSize: 5, extensions: [] }),
+          /^Error: Open VSX's answer could not be read \(it lists 5 entries of TopMarksDevelopment\.top-marks-package-managers but gave none after 0\), so nothing was published\.$/u,
+        ],
+        [
+          'a server error',
+          () => json({ error: 'Internal error' }, 503),
+          /^Error: Open VSX answered HTTP 503, so nothing was published\.$/u,
+        ],
+        [
+          'an answer that is not JSON',
+          () => new Response('<html>busy</html>', { status: 200 }),
+          /^Error: Open VSX answered HTTP 200, not with JSON, so nothing was published\.$/u,
+        ],
+        [
+          'a request that timed out',
+          () => {
+            throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+          },
+          /^Error: Open VSX could not be reached \(The operation was aborted due to timeout\), so nothing was published\.$/u,
+        ],
+        [
+          'an error it answered with',
+          () => json({ error: 'Something went wrong' }),
+          /^Error: Open VSX's answer could not be read \(it answered with an error: Something went wrong\)/u,
+        ],
+      ];
+
+      for (const [name, route, message] of cases) {
+        const { fetchImpl } = fakeFetch(route);
+
+        await assert.rejects(askOpenVsx([CONTAINER], fetchImpl), message, name);
+      }
+    });
+  });
+
+  describe('the script', () => {
+    const NUGET = `${PUBLISHER}.top-marks-nuget-package-manager`;
+    const manifests = [
+      {
+        publisher: PUBLISHER,
+        name: 'top-marks-package-managers',
+        version: '0.1.0',
+        dependencies: [],
+      },
+      {
+        publisher: PUBLISHER,
+        name: 'top-marks-nuget-package-manager',
+        version: '0.1.1',
+        dependencies: [CONTAINER],
+      },
+    ];
+
+    /**
+     * The registries as `run` is given them: the Marketplace has the container 0.1.0 and NuGet
+     * 0.1.0, and Open VSX what `openVsx` says, by ID; its namespace answers `namespace`.
+     */
+    function registries(
+      openVsx: Record<string, readonly string[]>,
+      namespace: () => Response = () => json({ name: PUBLISHER, extensions: {}, verified: false }),
+    ) {
+      return fakeFetch((url, init) => {
+        if (url.hostname === 'marketplace.visualstudio.com') {
+          assert.equal(init.method, 'POST');
+          return json({
+            results: [
+              {
+                extensions: [CONTAINER, NUGET].map((id) => ({
+                  publisher: { publisherName: PUBLISHER },
+                  extensionName: id.slice(PUBLISHER.length + 1),
+                  versions: [
+                    {
+                      version: '0.1.0',
+                      properties: [
+                        { key: 'Microsoft.VisualStudio.Code.PreRelease', value: 'true' },
+                      ],
+                    },
+                  ],
+                })),
+              },
+            ],
+          });
+        }
+
+        assert.equal(url.hostname, 'open-vsx.org');
+
+        if (url.pathname === '/api/-/query') {
+          const id = url.searchParams.get('extensionId') ?? '';
+          const versions = openVsx[id] ?? [];
+
+          return json({
+            offset: 0,
+            totalSize: versions.length,
+            extensions: versions.map((version) => ({
+              namespace: PUBLISHER,
+              name: id.slice(PUBLISHER.length + 1),
+              version,
+              preRelease: true,
+              targetPlatform: 'universal',
+            })),
+          });
+        }
+
+        assert.equal(url.pathname, `/api/${PUBLISHER}`);
+        return namespace();
+      });
+    }
+
+    async function run(fetchImpl: ReturnType<typeof registries>['fetchImpl']) {
+      const folder = mkdtempSync(path.join(os.tmpdir(), 'release-plan-'));
+      const output = path.join(folder, 'output.txt');
+      const lines: string[] = [];
+
+      try {
+        await main({
+          env: { PUBLISH: 'true', RELEASE_PRERELEASE: 'true', GITHUB_OUTPUT: output },
+          fetch: fetchImpl,
+          manifests,
+          log: (line) => lines.push(line),
+        });
+
+        return { output: readFileSync(output, 'utf8'), lines };
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
+
+    it("writes each registry's plan and the plan of both, after checking the namespace", async () => {
+      const { calls, fetchImpl } = registries({ [CONTAINER]: ['0.0.9'], [NUGET]: ['0.1.0'] });
+      const { output, lines } = await run(fetchImpl);
+
+      assert.equal(
+        output,
+        'marketplace=pre-release:top-marks-nuget-package-manager-0.1.1.vsix\n' +
+          'openvsx=pre-release:top-marks-package-managers-0.1.0.vsix ' +
+          'pre-release:top-marks-nuget-package-manager-0.1.1.vsix\n' +
+          'publish=pre-release:top-marks-package-managers-0.1.0.vsix ' +
+          'pre-release:top-marks-nuget-package-manager-0.1.1.vsix\n',
+      );
+      assert.ok(
+        lines.includes(
+          'Publishing top-marks-nuget-package-manager 0.1.1 to the Marketplace as a pre-release.',
+        ),
+      );
+      assert.ok(
+        lines.includes(
+          'Leaving out top-marks-package-managers 0.1.0: the Marketplace already has it.',
+        ),
+      );
+      assert.equal(
+        calls.filter(({ url }) => url === `https://open-vsx.org/api/${PUBLISHER}`).length,
+        1,
+      );
+    });
+
+    it('asks for no namespace when nothing goes to Open VSX', async () => {
+      const { calls, fetchImpl } = registries(
+        { [CONTAINER]: ['0.1.0'], [NUGET]: ['0.1.1'] },
+        () => {
+          throw new Error('The namespace was asked for.');
+        },
+      );
+      const { output } = await run(fetchImpl);
+
+      assert.match(output, /^openvsx=$/mu);
+      assert.equal(calls.filter(({ url }) => url.endsWith(`/api/${PUBLISHER}`)).length, 0);
+    });
+
+    it('stops, writing no plan, when the namespace is missing or another case', async () => {
+      const ahead = { [CONTAINER]: ['0.0.9'], [NUGET]: ['0.1.0'] };
+
+      for (const [namespace, message] of [
+        [
+          () => json({ error: `Namespace not found: ${PUBLISHER}` }, 404),
+          /no namespace TopMarksDevelopment/u,
+        ],
+        [
+          () => json({ name: 'topmarksdevelopment', extensions: {} }),
+          /Open VSX's namespace is topmarksdevelopment/u,
+        ],
+      ] as const) {
+        await assert.rejects(run(registries(ahead, namespace).fetchImpl), (error: Error) => {
+          assert.match(error.message, message);
+          return true;
+        });
+      }
+    });
   });
 });

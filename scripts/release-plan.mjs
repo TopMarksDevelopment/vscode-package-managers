@@ -17,6 +17,8 @@
 // - A run that would publish and has nothing new for either registry is a mistake, not a success.
 // - Open VSX has no namespace whose name is each publisher, case and all: its trusted publishing
 //   compares the two case-sensitively, so a mismatch would be refused mid-run.
+// - A run that would publish to Open VSX an extension it has no version of: Open VSX registers a
+//   trusted publisher only for an extension it has, so the first version is published by hand.
 //
 //   node scripts/release-plan.mjs    asks both registries which versions they have, prints the
 //                                    plan, and writes `marketplace=`, `openvsx=` and `publish=`
@@ -415,6 +417,22 @@ export function releasePlan({ extensions, published, releasePrerelease, publishi
     );
   }
 
+  // Open VSX registers a trusted publisher only for an extension it already has, so a file of an
+  // extension it has no version of would be refused there, after the Marketplace had taken it.
+  const unregistered = publishing
+    ? plans.openVsx.fresh.filter((entry) => on('openVsx', entry.id).length === 0)
+    : [];
+
+  if (unregistered.length > 0) {
+    throw new Error(
+      `Nothing was published: Open VSX has no version of ${unregistered
+        .map(({ id }) => id)
+        .join(', ')}, so it can have no trusted publisher there and would refuse it. Publish ` +
+        'a version of each once by hand and register its trusted publisher (CONTRIBUTING.md, ' +
+        '"Open VSX"), then run Publish again.',
+    );
+  }
+
   const problems = [];
 
   for (const registry of registries) {
@@ -521,18 +539,23 @@ export function parsePublishFlag(value) {
 }
 
 /**
+ * @typedef {(url: string, init: RequestInit) => Promise<Response>} Fetch
+ */
+
+/**
  * @param {string} registry the registry, as a message names it
  * @param {string} url
- * @param {RequestInit} [init]
+ * @param {RequestInit} init
+ * @param {Fetch} fetchImpl
  * @returns {Promise<{ status: number, answer: unknown }>} the answer parsed, or a failure that says
  * nothing was published
  */
-async function ask(registry, url, init = {}) {
+async function ask(registry, url, init, fetchImpl) {
   const who = registry.charAt(0).toUpperCase() + registry.slice(1);
   let response;
 
   try {
-    response = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
+    response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(60_000) });
   } catch (error) {
     throw new Error(
       `${who} could not be reached (${error instanceof Error ? error.message : error}), ` +
@@ -561,20 +584,36 @@ function answerOf(registry, { status, answer }) {
   return answer;
 }
 
-async function askMarketplace(ids) {
-  const reply = await ask(REGISTRIES.marketplace, MARKETPLACE, {
-    method: 'POST',
-    headers: {
-      Accept: `application/json;api-version=${API_VERSION}`,
-      'Content-Type': 'application/json',
+/**
+ * @param {readonly string[]} ids `publisher.name`
+ * @param {Fetch} fetchImpl
+ */
+export async function askMarketplace(ids, fetchImpl) {
+  const reply = await ask(
+    REGISTRIES.marketplace,
+    MARKETPLACE,
+    {
+      method: 'POST',
+      headers: {
+        Accept: `application/json;api-version=${API_VERSION}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(marketplaceQuery(ids)),
     },
-    body: JSON.stringify(marketplaceQuery(ids)),
-  });
+    fetchImpl,
+  );
 
   return readMarketplace(ids, answerOf(REGISTRIES.marketplace, reply));
 }
 
-async function askOpenVsx(ids) {
+/**
+ * Every version Open VSX has of each extension, a page at a time.
+ *
+ * @param {readonly string[]} ids `publisher.name`
+ * @param {Fetch} fetchImpl
+ * @returns {Promise<Map<string, { version: string, preRelease: boolean }[]>>} by the ID in lower case
+ */
+export async function askOpenVsx(ids, fetchImpl) {
   const found = new Map();
 
   for (const id of ids) {
@@ -582,9 +621,12 @@ async function askOpenVsx(ids) {
     let offset = 0;
 
     for (;;) {
-      const reply = await ask(REGISTRIES.openVsx, openVsxQuery(id, offset), {
-        headers: { Accept: 'application/json' },
-      });
+      const reply = await ask(
+        REGISTRIES.openVsx,
+        openVsxQuery(id, offset),
+        { headers: { Accept: 'application/json' } },
+        fetchImpl,
+      );
       const page = readOpenVsx(id, answerOf(REGISTRIES.openVsx, reply));
 
       for (const entry of page.versions) {
@@ -634,8 +676,23 @@ export function readManifests() {
   });
 }
 
-async function main() {
-  const manifests = readManifests();
+/**
+ * Plans the run from both registries, checks Open VSX's namespaces, prints the plan and writes it
+ * to `GITHUB_OUTPUT` when that is set.
+ *
+ * @param {{
+ *   env?: Record<string, string | undefined>,
+ *   fetch?: Fetch,
+ *   manifests?: ReturnType<typeof readManifests>,
+ *   log?: (line: string) => void,
+ * }} [options] what the script uses; each is the real one unless given
+ */
+export async function main({
+  env = process.env,
+  fetch: fetchImpl = fetch,
+  manifests = readManifests(),
+  log = console.log,
+} = {}) {
   const extensions = manifests.map(({ publisher, name, version, dependencies }) => ({
     id: `${publisher}.${name}`,
     name,
@@ -643,12 +700,15 @@ async function main() {
     dependencies,
   }));
   const ids = [...new Set(extensions.flatMap(({ id, dependencies }) => [id, ...dependencies]))];
-  const [marketplace, openVsx] = await Promise.all([askMarketplace(ids), askOpenVsx(ids)]);
+  const [marketplace, openVsx] = await Promise.all([
+    askMarketplace(ids, fetchImpl),
+    askOpenVsx(ids, fetchImpl),
+  ]);
   const plan = releasePlan({
     extensions,
     published: { marketplace, openVsx },
-    releasePrerelease: parseReleaseFlag(process.env.RELEASE_PRERELEASE),
-    publishing: parsePublishFlag(process.env.PUBLISH),
+    releasePrerelease: parseReleaseFlag(env.RELEASE_PRERELEASE),
+    publishing: parsePublishFlag(env.PUBLISH),
   });
   const toOpenVsx = new Set(
     manifests
@@ -661,25 +721,26 @@ async function main() {
       REGISTRIES.openVsx,
       `${OPEN_VSX}/${encodeURIComponent(publisher)}`,
       { headers: { Accept: 'application/json' } },
+      fetchImpl,
     );
     checkOpenVsxNamespace(publisher, status, answer);
   }
 
   for (const registry of /** @type {(keyof typeof REGISTRIES)[]} */ (Object.keys(REGISTRIES))) {
     for (const { name, version, preRelease } of plan[registry].publish) {
-      console.log(
+      log(
         `Publishing ${name} ${version} to ${REGISTRIES[registry]} as a ` +
           `${preRelease ? 'pre-release' : 'release'}.`,
       );
     }
     for (const { name, version } of plan[registry].unchanged) {
-      console.log(`Leaving out ${name} ${version}: ${REGISTRIES[registry]} already has it.`);
+      log(`Leaving out ${name} ${version}: ${REGISTRIES[registry]} already has it.`);
     }
   }
 
-  if (process.env.GITHUB_OUTPUT) {
+  if (env.GITHUB_OUTPUT) {
     appendFileSync(
-      process.env.GITHUB_OUTPUT,
+      env.GITHUB_OUTPUT,
       `marketplace=${formatPlan(plan.marketplace.publish)}\n` +
         `openvsx=${formatPlan(plan.openVsx.publish)}\n` +
         `publish=${formatPlan(plan.publish)}\n`,

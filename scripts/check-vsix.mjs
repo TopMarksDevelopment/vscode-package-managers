@@ -1,16 +1,16 @@
 // Checks, in Publish's token job and before anything is published, that every VSIX the build made
-// is what the commit says it is. vsce and ovsx take the publisher and the extension they publish from
-// inside each file, and vsce's credential is good for the whole publisher, so a build that was
+// is what the commit says it is. vsce and ovsx take the publisher and the extension they publish
+// from inside each file, and vsce's credential is good for the whole publisher, so a build that was
 // compromised could otherwise put another extension of the publisher, or another version or
 // channel, in a file with an allowed name.
 //
 // What is expected comes from the commit this job checked out, which the build cannot change:
 // `extensions/*/package.json`, and the plan, which the build decides before it installs or runs
 // anything. Each entry of the plan is checked, and each registry's plan against it, and then every
-// file in `dist/`, and only when all of them pass does the run go on to publish. Nothing is installed for this: it uses Node.js alone,
-// and reads the two files it needs from each archive itself, refusing an archive that is not
-// plainly one (two entries with one name, an entry that is encrypted, ZIP64), so that what it reads
-// is what vsce and the Marketplace read.
+// file in `dist/`, and only when all of them pass does the run go on to publish. Nothing is
+// installed for this: it uses Node.js alone, and reads the two files it needs from each archive
+// itself, refusing an archive that is not plainly one (two entries with one name, an entry that is
+// encrypted, ZIP64), so that what it reads is what vsce and the registries read.
 //
 //   node scripts/check-vsix.mjs    reads PLAN, MARKETPLACE_PLAN, OPEN_VSX_PLAN,
 //                                  `extensions/*/package.json` and `dist/`, and exits 1 with every
@@ -238,6 +238,11 @@ export function readVsixManifest(text) {
       throw refuse(`gives the Identity two ${name} attributes`);
     }
     attributes.set(name, value);
+  }
+
+  // Every VSIX is universal: one for a platform would be offered only there, by both registries.
+  if (attributes.has('TargetPlatform')) {
+    throw refuse('names a target platform, where every VSIX this makes is universal');
   }
 
   const [publisher, id, version] = ['Publisher', 'Id', 'Version'].map((name) => {

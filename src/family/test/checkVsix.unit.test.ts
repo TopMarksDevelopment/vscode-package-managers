@@ -511,6 +511,20 @@ describe('check-vsix', () => {
         assert.throws(() => readVsixManifest(text), Error, what);
       }
     });
+
+    it('refuses a VSIX for one platform, as each this makes is universal', () => {
+      assert.throws(
+        () =>
+          readVsixManifest(
+            vsixManifest({
+              ...plain,
+              identity: `<Identity Id="${NUGET.name}" Version="0.2.0" Publisher="${PUBLISHER}" TargetPlatform="linux-x64" />`,
+            }),
+          ),
+        /names a target platform/u,
+      );
+      assert.doesNotThrow(() => readVsixManifest(vsixManifest(plain)));
+    });
   });
 
   it('runs on Node.js alone, so the token job installs nothing for it', () => {
