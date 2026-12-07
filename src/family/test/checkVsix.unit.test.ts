@@ -157,8 +157,12 @@ function files(overrides: Record<string, Buffer | undefined> = {}): Map<string, 
   );
 }
 
-function check(plan: string, given = files()) {
-  return checkVsixFiles({ plan, extensions: EXTENSIONS, files: given });
+function check(
+  plan: string,
+  given = files(),
+  registries: Record<string, string> = { 'The Marketplace': plan, 'Open VSX': plan },
+) {
+  return checkVsixFiles({ plan, registries, extensions: EXTENSIONS, files: given });
 }
 
 describe('check-vsix', () => {
@@ -210,6 +214,41 @@ describe('check-vsix', () => {
       assert.deepEqual(check(goodPlan, files({ [nugetFile]: undefined })), [
         `The plan names ${nugetFile}, which the build did not make.`,
       ]);
+    });
+
+    it("takes each registry's plan only from the plan's own entries, and lets one be empty", () => {
+      // A run again after Open VSX failed: the Marketplace has everything already.
+      assert.deepEqual(
+        check(goodPlan, files(), { 'The Marketplace': '', 'Open VSX': goodPlan }),
+        [],
+      );
+      assert.deepEqual(
+        check(goodPlan, files(), {
+          'The Marketplace': `release:${nugetFile}`,
+          'Open VSX': `pre-release:${containerFile}`,
+        }),
+        [],
+      );
+      assert.deepEqual(
+        check(goodPlan, files(), {
+          // The right file on the wrong channel is not the plan's entry.
+          'The Marketplace': `pre-release:${nugetFile}`,
+          'Open VSX': `${goodPlan} release:top-marks-go-package-manager-0.2.0.vsix ../x`,
+        }),
+        [
+          'Open VSX: The plan holds "../x", which is not an entry.',
+          `The Marketplace's plan holds ${nugetFile}, which the plan does not, as it is.`,
+          "Open VSX's plan holds top-marks-go-package-manager-0.2.0.vsix, which the plan does not, as it is.",
+        ],
+      );
+    });
+
+    it('refuses an entry that no registry publishes, which the release would list', () => {
+      assert.deepEqual(
+        check(goodPlan, files(), { 'The Marketplace': `release:${nugetFile}`, 'Open VSX': '' }),
+        [`The plan holds ${containerFile}, which no registry's plan publishes.`],
+      );
+      assert.deepEqual(parsePlan('', true).problems, []);
     });
 
     it('refuses a file in dist/ that this commit does not package', () => {
@@ -471,6 +510,20 @@ describe('check-vsix', () => {
       ] as const) {
         assert.throws(() => readVsixManifest(text), Error, what);
       }
+    });
+
+    it('refuses a VSIX for one platform, as each this makes is universal', () => {
+      assert.throws(
+        () =>
+          readVsixManifest(
+            vsixManifest({
+              ...plain,
+              identity: `<Identity Id="${NUGET.name}" Version="0.2.0" Publisher="${PUBLISHER}" TargetPlatform="linux-x64" />`,
+            }),
+          ),
+        /names a target platform/u,
+      );
+      assert.doesNotThrow(() => readVsixManifest(vsixManifest(plain)));
     });
   });
 

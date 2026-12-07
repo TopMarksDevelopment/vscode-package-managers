@@ -103,49 +103,82 @@ The Marketplace takes only `major.minor.patch`, so a pre-release is told apart b
 as VS Code recommends: **an odd minor is a pre-release** (`0.1.x`, `0.3.x`), published with
 `vsce publish --pre-release`, and **an even minor is a release** (`0.2.x`).
 
-Each extension is released on its own. Before it builds anything, `publish.yml` asks the Marketplace
-which versions it already has (`scripts/release-plan.mjs`, an unauthenticated read) and publishes
-only the extensions whose version is new, each on the channel its own version names, the container
-first when it is in the run. The run stops before anything is published when:
+Each extension is released on its own, to two registries: the Visual Studio Marketplace, for VS
+Code, and [Open VSX](https://open-vsx.org/namespace/TopMarksDevelopment), for VSCodium, Cursor,
+Gitpod, Eclipse Theia and the other editors that install from it. Before it builds anything,
+`publish.yml` asks each registry which versions it already has (`scripts/release-plan.mjs`,
+unauthenticated reads) and plans each on its own: it publishes to a registry only the extensions
+whose version that registry lacks, each on the channel its own version names, the container first
+when it is in the run. The run stops before anything is published when:
 
-- the Marketplace cannot be read;
-- nothing is new: a release that publishes nothing is a mistake (a dispatch with publish off may
-  have nothing new, and still builds and packages everything);
-- a manager on the release channel would go out with no release of the container, in the same run or
-  already on the Marketplace. Each manager depends on the container by its ID alone, so VS Code
-  would otherwise give a released manager a pre-release container, or none;
-- an extension's version is lower than the highest the Marketplace already has of it, on either
-  channel: the Marketplace would refuse it partway through, possibly after the container went out.
-  The message names the extension and both versions;
+- either registry cannot be read;
+- nothing is new to either registry: a release that publishes nothing is a mistake (a dispatch with
+  publish off may have nothing new, and still builds and packages everything);
+- a manager on the release channel would go out to a registry with no release of the container
+  there, in the same run or already published. Each manager depends on the container by its ID
+  alone, so VS Code would otherwise give a released manager a pre-release container, or none;
+- an extension's version is lower than the highest a registry already has of it, on either channel:
+  the registry would refuse it partway through, possibly after the container went out. The message
+  names the extension, both versions and the registry;
 - the GitHub release's flag disagrees with what it publishes: mark it as a pre-release exactly when
-  every extension it publishes is a pre-release, and not when any of them is a release.
+  every extension it publishes, to either registry, is a pre-release, and not when any of them is a
+  release;
+- Open VSX has no namespace named exactly as the extensions' `publisher`, `TopMarksDevelopment`,
+  case and all (see [Open VSX](#open-vsx) below);
+- the run would publish to Open VSX an extension it has no version of at all. Open VSX trusts a
+  workflow only for an extension it already has, so it would refuse the file after the Marketplace
+  took it: publish a first version of a new extension there by hand (see [Open VSX](#open-vsx)).
 
-The publishing job publishes exactly the files, channels and order the build decided, and the GitHub
-release lists only the VSIX files it published. Before it publishes anything, it checks every entry
-of the plan, and opens every VSIX the build made (`scripts/check-vsix.mjs`): the publisher, name and
-version in the file's `package.json` and `extension.vsixmanifest`, and its pre-release flag, must be
-what the commit's own `package.json` says. vsce publishes whatever extension a file names inside,
-for the whole publisher, so a mismatch anywhere stops the run with nothing published. Each VSIX is
-packaged as a pre-release when its version is one, as `vsce publish --pre-release` requires.
+Only one publishing run goes at a time; one started during another waits for it, and plans then.
+GitHub keeps only one waiting run, so a third publishing run cancels the one that was waiting: run
+the cancelled one again (**Re-run all jobs**, as none of it ran). A dry run (a dispatch with publish
+off) waits for nothing and cancels nothing.
 
-### If the Marketplace refuses a new extension
+The publishing job publishes exactly the files, channels and order the build decided, the
+Marketplace first and then Open VSX, and the GitHub release lists the VSIX files the release
+publishes, to either. Before it publishes anything, it checks every entry of the plan, and opens
+every VSIX the build made (`scripts/check-vsix.mjs`): the publisher, name and version in the file's
+`package.json` and `extension.vsixmanifest`, and its pre-release flag, must be what the commit's own
+`package.json` says. vsce publishes whatever extension a file names inside, for the whole publisher,
+so a mismatch anywhere stops the run with nothing published. Each VSIX is packaged as a pre-release
+when its version is one, as `vsce publish --pre-release` requires; Open VSX reads the channel from
+the same flag in the file, so ovsx is given none.
+
+### If a run fails partway
+
+Nothing needs undoing. Fix the cause, then use **Re-run failed jobs** on the run. The build is not
+run again, so the run keeps its first plan: everything the release introduced, which the release's
+pre-release flag was judged against and which the release lists when it is done. Because that plan
+may be partly published, each registry then skips a file it already has (`--skip-duplicate`, for
+vsce and ovsx alike) instead of refusing it, so what went out before is left as it is and the rest
+goes out, the container first. If the build itself failed, nothing was published, and it plans again
+from what each registry has; that plan is published as it is, with nothing skipped.
+
+- **Only the latest release's run may be re-run so.** An older run's plan is what was missing then:
+  re-run after a later release went out, it would send a registry a version lower than the one it
+  now has.
+- **A re-run replays the release as it was published.** Editing the release afterwards, such as its
+  pre-release box, changes nothing a re-run sees.
+- **A file is skipped by its version alone.** If a version was published by hand in between, the
+  registry keeps that copy, and the release lists the run's file, which may not be byte for byte the
+  one the registry serves.
+
+**Re-run all jobs** plans again from scratch instead. After part of a release went out, that plan
+holds only what is left, so it can refuse the release's flag or find nothing new, and the release
+would list only what is left. Use it, or start a run by hand with publish on, only when nothing went
+out.
 
 The Marketplace limits how many **new** extensions can be published in any 12 hours. A first release
 of several managers can hit it partway through, as rc1 did: NuGet and Python went out only on the
-second attempt of the run.
-
-Nothing needs undoing. Wait for the window to pass, then run `publish.yml` again (re-run the run, or
-start it by hand with publish on). It is safe because `scripts/release-plan.mjs` publishes only the
-versions the Marketplace lacks, the container first, so what already went out is left out of the new
-plan.
+second attempt of the run. Wait for the window to pass, then **Re-run failed jobs**.
 
 ### Trusted Publishing
 
 `publish.yml` publishes with Marketplace Trusted Publishing, so no token is stored: global Azure
 DevOps personal access tokens are retired on 1 December 2026. For each file, `vsce publish --oidc`
-(`@vscode/vsce` 4.1.0 or later) asks GitHub for an OIDC token, which can be exchanged only once, and
-exchanges it for a Marketplace credential that lasts 15 minutes. The Marketplace accepts it only
-from the repository, workflow and environment its policy names.
+(`@vscode/vsce` 4.1.1, as the lockfile pins it) asks GitHub for an OIDC token, which can be
+exchanged only once, and exchanges it for a Marketplace credential that lasts 15 minutes. The
+Marketplace accepts it only from the repository, workflow and environment its policy names.
 
 **The owner sets this up once,** on the
 [publisher's management page](https://marketplace.visualstudio.com/manage), for the publisher of the
@@ -179,6 +212,85 @@ released container: raise the container to an even minor in the same release if 
 **To release everything together,** raise the version of every extension and publish one GitHub
 release. A release that mixes channels (some managers on an even minor, some on an odd one) is not
 marked as a pre-release.
+
+### Open VSX
+
+`publish.yml` publishes to Open VSX with its
+[trusted publishing](https://github.com/eclipse/openvsx/wiki/Trusted-Publishing), so no token is
+stored here either. The same job that publishes to the Marketplace, in the same `marketplace`
+environment and after the same approval, runs `ovsx publish --trusted-publishing` (`ovsx` 1.4.0, as
+the lockfile pins it). For each extension, ovsx asks GitHub for an OIDC token and exchanges it for
+an Open VSX token that can publish only that extension, for a few minutes. Open VSX accepts it only
+from the repository, workflow and environment registered for that extension. The token acts as the
+person who registered the trusted publisher, and Open VSX shows them as its publisher.
+
+- **Never set `OVSX_PAT`**, or any other `OVSX_` variable that steers ovsx (`OVSX_ID_TOKEN`,
+  `OVSX_REGISTRY_URL`, `OVSX_OIDC_AUDIENCE`, `OVSX_USERNAME`, `OVSX_PASSWORD`), in the repository,
+  the environment or the workflow: ovsx uses a token in place of trusted publishing whenever it has
+  one. The publishing step stops if one is set, and gives ovsx the registry and the token's audience
+  itself, so the registry cannot choose an audience the Marketplace would accept.
+- **The registrations belong to the person who made them.** If they stop being an owner of the
+  namespace, Open VSX deletes their registrations and publishing stops until another owner registers
+  each extension again.
+- **An extension needs an active version.** If every version of an extension on Open VSX is
+  deactivated or deleted, its trusted publisher stops matching until a version is active again.
+- **The `publisher` must match the namespace's case exactly.** Open VSX finds a namespace whatever
+  its case, but trusted publishing compares the two case-sensitively
+  ([openvsx#2279](https://github.com/eclipse-openvsx/openvsx/issues/2279)). Every `package.json`
+  says `TopMarksDevelopment`, a unit test keeps it so, and the plan checks the namespace's name.
+- **An extension can have one trusted publisher,** and the registration is not tied to a branch or
+  tag: the `marketplace` environment's reviewers are what restrict it, as for the Marketplace.
+
+**The owner sets this up once,** before the first release that publishes to Open VSX. Open VSX
+registers a trusted publisher only for an extension it already has, so the first version of each is
+published by hand, with a token that is deleted straight after:
+
+1. Sign in at [open-vsx.org](https://open-vsx.org) with the GitHub account that will own the
+   namespace, and sign the Eclipse Foundation Open VSX Publisher Agreement when it asks (it needs an
+   Eclipse Foundation account with the same GitHub username).
+2. The `TopMarksDevelopment` namespace exists, unverified. Make sure that account is one of its
+   owners, and [claim ownership](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose) to
+   have it verified if it is not, or if it should show as verified. Eclipse Foundation staff handle
+   the claim by hand, so allow some days for it.
+3. Under **Settings**, **Access Tokens**, create a token with a short description, such as
+   `first publish`, and copy it.
+4. On your own machine, get the VSIX files of the versions on the Marketplace now: those attached to
+   the latest GitHub release, or `npm ci` and `npm run package` at the commit it names. In one
+   shell, read the token into `OVSX_PAT` without it reaching the shell's history, publish the
+   container first, then each manager, and close the shell:
+
+   ```sh
+   read -rs OVSX_PAT && export OVSX_PAT
+   npx ovsx publish dist/top-marks-package-managers-<version>.vsix
+   npx ovsx publish dist/top-marks-<manager>-package-manager-<version>.vsix
+   ```
+
+   A pre-release VSIX goes out as a pre-release: Open VSX reads the channel from the file.
+
+5. Delete the token under **Access Tokens**.
+6. Under **Settings**, **Trusted Publishers**, pick the namespace and, for each of the nine
+   extensions, add a **GitHub Actions** publisher:
+
+   | Field                     | Value                     |
+   | ------------------------- | ------------------------- |
+   | Organization or User name | `TopMarksDevelopment`     |
+   | Repository name           | `vscode-package-managers` |
+   | Workflow filename         | `publish.yml`             |
+   | Environment name          | `marketplace`             |
+
+   The repository is public, so no registration code is shown or needed. Open VSX matches the
+   registration on the repository's and owner's numeric IDs and the workflow's path, so it stops
+   working if the repository is renamed, moved, or deleted and made again: register it again then.
+
+Until this is done, a release run stops before anything is published, as Open VSX has no version of
+the extensions; once it is, **Re-run failed jobs**, which plans again because the build failed. If
+step 6 is missing for an extension, the run publishes to the Marketplace and then fails on Open VSX:
+register it, then **Re-run failed jobs**.
+
+**A new extension,** such as a tenth manager, needs the same first publish by hand and its own
+trusted publisher before the release that brings it: package its first version, publish it to Open
+VSX with steps 3 to 6, and the release publishes it to the Marketplace and leaves Open VSX's copy as
+it is.
 
 ## Pull requests
 
