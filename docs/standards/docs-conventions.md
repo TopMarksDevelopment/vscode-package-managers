@@ -77,15 +77,17 @@ committing.
   Marketplace page at GitHub's copy. Suite-wide images go in `docs/images/`.
 - **Where images go on the page.** A manager README keeps its introduction free (for a video
   thumbnail, when one exists) and shows its two screenshots in a **What it looks like** section
-  straight after Features, listed under Project links: two inline
-  `<img src="..." width="49%" alt="...">` tags in one paragraph, so they sit side by side on GitHub,
-  the Marketplace and VS Code's extension page and wrap only on a narrow screen, with one italic
-  caption under the pair ("Left: ... Right: ..."). Don't float a manager's screenshots: VS Code's
-  extension page ignores `align`, so a float there stacks the images and wraps the text around
-  nothing. A small "where to click" image may float right beside the text it illustrates
-  (`<img align="right" width="40%" ...>`, as in getting started and the container README), with
-  `<br clear="right">` before the next heading so the heading doesn't wrap around it. The repository
-  README shows the one wide shot under its introduction.
+  straight after Features, listed under Project links. The two
+  `<img src="..." width="49%" alt="...">` tags go inside one `<p>`, each on its own line, so they
+  sit side by side on GitHub, the Marketplace and VS Code's extension page and wrap only on a narrow
+  screen. One italic caption goes under the pair ("Left: ... Right: ..."). The `<p>` is needed:
+  without it GitHub treats each line that starts with `<img` as an HTML block of its own and puts
+  each image in a separate paragraph, so they stack whatever their width. Don't float a manager's
+  screenshots: VS Code's extension page ignores `align`, so a float there stacks the images and
+  wraps the text around nothing. A small "where to click" image may float right beside the text it
+  illustrates (`<img align="right" width="40%" ...>`, as in getting started and the container
+  README), with `<br clear="right">` before the next heading so the heading doesn't wrap around it.
+  The repository README shows the one wide shot under its introduction.
 - **The demo projects are made up** and pin old public packages on purpose, so that Updates and
   Vulnerable have rows. Never put a real project, private package or credential in them. When a pin
   stops showing what its shot needs, swap in another public package, as for the

@@ -76,8 +76,10 @@ The [user guide](../../docs/guides/maven.md) describes each tab and every rule i
 
 ## What it looks like
 
+<p>
 <img src="images/updates.png" width="49%" alt="The Maven Package Manager's Updates tab: outdated artifacts from a demo pom.xml, such as log4j-core 2.14.1 and jackson-databind 2.9.10, each with its newer version and an Update button">
 <img src="images/details.png" width="49%" alt="The details of log4j-core, opened from the Vulnerable tab: the advisories that affect 2.14.1, Log4Shell among them, listed by severity, and the versions on Maven Central">
+</p>
 
 _Left: the Updates tab, with every outdated artifact. Right: an artifact's details, with the
 advisories that affect the declared version._

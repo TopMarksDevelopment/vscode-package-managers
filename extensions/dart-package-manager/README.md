@@ -76,8 +76,10 @@ The [user guide](../../docs/guides/dart.md) describes each tab and every rule in
 
 ## What it looks like
 
+<p>
 <img src="images/updates.png" width="49%" alt="The Dart Package Manager's Updates tab: outdated packages from a demo pubspec.yaml, such as http 0.13 and intl 0.17, each with its newer version and the constraint an update changes">
 <img src="images/details.png" width="49%" alt="The details of the http package, opened from the Updates tab: its locked and newest versions, the project that depends on it, and an Update button">
+</p>
 
 _Left: the Updates tab, with every outdated package and the constraint each changes. Right: a
 package's details, with its versions and the project that depends on it._

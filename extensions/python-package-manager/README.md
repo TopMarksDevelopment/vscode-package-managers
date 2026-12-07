@@ -74,8 +74,10 @@ The [user guide](../../docs/guides/python.md) describes each tab and every rule 
 
 ## What it looks like
 
+<p>
 <img src="images/updates.png" width="49%" alt="The Python Package Manager's Updates tab: outdated packages from a demo pyproject.toml and requirements.txt, such as Django 3.2.0 and requests 2.25.1, each with its newer version">
 <img src="images/details.png" width="49%" alt="The details of Django, opened from the Vulnerable tab: the many advisories that affect the pinned 3.2.0, listed by severity with their CVE numbers">
+</p>
 
 _Left: the Updates tab, with every outdated package across pyproject.toml and requirements files.
 Right: a package's details, with the advisories that affect the pinned version._

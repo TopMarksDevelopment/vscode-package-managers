@@ -72,8 +72,10 @@ The [user guide](../../docs/guides/composer.md) describes each tab and every rul
 
 ## What it looks like
 
+<p>
 <img src="images/updates.png" width="49%" alt="The Composer Package Manager's Updates tab: outdated packages from a demo composer.json, such as guzzlehttp/guzzle 7.4.0 and twig/twig 3.3.0, each with its newer version and the new constraint an update needs">
 <img src="images/details.png" width="49%" alt="The details of guzzlehttp/guzzle, opened from the Vulnerable tab: the advisories that affect the locked 7.4.0, listed by severity with their CVE numbers">
+</p>
 
 _Left: the Updates tab, with every outdated package and the constraint each needs. Right: a
 package's details, with the advisories that affect the locked version._
