@@ -1,3 +1,4 @@
+import { capProjects } from '../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { DependencyReference, PackageManagerName, ProjectSummary } from '../shared/model';
 import { isValidPackageName } from '../shared/names';
@@ -40,9 +41,6 @@ export interface WorkspaceFiles {
   writeText(location: string, text: string): Promise<void>;
 }
 
-/** More package.json files than any real repository has; the search asks for one more, to notice. */
-export const MAX_PROJECTS = 1000;
-
 export interface Discovery {
   readonly projects: readonly ProjectSummary[];
   readonly warnings: readonly string[];
@@ -59,13 +57,13 @@ export async function discoverProjects(
   const warnings: string[] = [];
   const projects: ProjectSummary[] = [];
 
-  if (manifests.length > MAX_PROJECTS) {
-    warnings.push(
-      `The workspace has more than ${String(MAX_PROJECTS)} package.json files; only the first ${String(MAX_PROJECTS)} are read.`,
-    );
+  const capped = capProjects(manifests, 'package.json files');
+
+  if (capped.warning) {
+    warnings.push(capped.warning);
   }
 
-  for (const manifestLocation of manifests.slice(0, MAX_PROJECTS)) {
+  for (const manifestLocation of capped.read) {
     const text = await files.readText(manifestLocation);
 
     if (text === undefined) {

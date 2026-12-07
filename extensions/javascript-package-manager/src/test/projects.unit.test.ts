@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { discoverProjects, MAX_PROJECTS } from '../extension/projects';
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
+import { discoverProjects } from '../extension/projects';
 import type { WorkspaceFiles } from '../extension/projects';
 
 /** An in-memory workspace with POSIX paths and `/repo` as the only workspace folder. */

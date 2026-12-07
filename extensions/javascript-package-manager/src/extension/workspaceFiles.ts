@@ -6,11 +6,11 @@ import {
   samePath,
   writeRefusal,
 } from '../../../../src/family/extension/fileWrites';
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { localFolderPaths } from '../../../../src/family/extension/workspaceFolder';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import { foldersOnDisk, manifestsOnDisk } from './localFiles';
 import type { WorkspaceFiles } from './projects';
-import { MAX_PROJECTS } from './projects';
 
 /** Build output, which holds copies of the package.json files it was built from. */
 const EXCLUDED = ['out', 'dist', 'build', '.next', '.nuxt', 'coverage'];

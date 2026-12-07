@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { discoverProjects } from '../extension/projects';
 import { filesFromDisk, MemoryFiles } from './support/files';
 
@@ -402,6 +403,36 @@ describe('discoverProjects', () => {
       );
 
       assert.match(discovery.projects[0]?.notes[0] ?? '', /composer\.json only.*--no-update/u);
+    });
+  });
+
+  describe('in a very large workspace', () => {
+    const projects = (count: number): Record<string, string> =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => {
+          const id = String(index).padStart(4, '0');
+          return [`/ws/p${id}/composer.json`, manifest({ name: `acme/p${id}` })];
+        }),
+      );
+
+    it('reads no more than its cap of manifests, the first by path, and says so', async () => {
+      const discovery = await discoverProjects(workspace(projects(MAX_PROJECTS + 1)));
+
+      assert.equal(discovery.projects.length, MAX_PROJECTS);
+      assert.equal(
+        discovery.projects.at(-1)?.relativePath,
+        `p${String(MAX_PROJECTS - 1).padStart(4, '0')}/composer.json`,
+      );
+      assert.deepEqual(discovery.warnings, [
+        'The workspace has more than 1000 composer.json files; only the first 1000 are read.',
+      ]);
+    });
+
+    it('says nothing about the cap when the workspace is within it', async () => {
+      const discovery = await discoverProjects(workspace(projects(MAX_PROJECTS)));
+
+      assert.equal(discovery.projects.length, MAX_PROJECTS);
+      assert.deepEqual(discovery.warnings, []);
     });
   });
 });
