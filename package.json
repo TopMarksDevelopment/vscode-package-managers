@@ -36,6 +36,7 @@
     "test": "vscode-test",
     "check": "npm run format:check && npm run lint && npm run lint:markdown && npm run check-types && npm run compile:tests && npm run test:unit",
     "audit:contrast": "tsx ./scripts/audit-contrast.mjs",
+    "screenshots": "node ./scripts/screenshots/capture.mjs",
     "generate:icons": "node ./scripts/generate-icons.mjs",
     "package": "npm run clean && npm run check && npm run compile && node ./scripts/package.mjs"
   },
