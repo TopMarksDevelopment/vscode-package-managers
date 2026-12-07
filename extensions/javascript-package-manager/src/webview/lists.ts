@@ -9,6 +9,7 @@ import {
 } from '../../../../src/family/webview/packageList';
 import type { PackageRow } from '../../../../src/family/webview/packageRow';
 import { renderPackageRow } from '../../../../src/family/webview/packageRow';
+import { allHeld } from '../../../../src/family/webview/selection';
 import type {
   InstalledPackage,
   PackageInstall,
@@ -32,6 +33,8 @@ export function renderPackageList(
   scope: (install: PackageInstall) => boolean,
   actions: ListActions,
   writable: boolean,
+  /** The row's tick box on Updates, when the package can be chosen. */
+  choice?: (entry: InstalledPackage) => HTMLElement | undefined,
 ): HTMLElement {
   return renderRowList(
     listLabel(kind),
@@ -61,13 +64,20 @@ export function renderPackageList(
             })
           : undefined);
 
+      const held = allHeld(installs);
+      // A held row says why its Update is disabled, as text: the hold's own reason.
+      const heldNote = held
+        ? installs.find((install) => install.held)?.updateBlockedReason
+        : undefined;
       const row = installedRow(installedPackage, installs, kind, target);
 
       return renderPackageRow(
-        // Why Consolidate cannot move it, else the row's own note (an @types/vscode cap).
-        { ...row, note: blocked ?? row.note },
+        // Why Consolidate cannot move it, else why it is held, else the row's own note (an
+        // @types/vscode cap).
+        { ...row, held, note: blocked ?? heldNote ?? row.note },
         () => actions.openPackage(installedPackage.id, kind),
         action,
+        choice?.(installedPackage),
       );
     }),
   );

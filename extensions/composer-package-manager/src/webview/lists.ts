@@ -11,6 +11,7 @@ import {
 } from '../../../../src/family/webview/packageList';
 import type { PackageRow } from '../../../../src/family/webview/packageRow';
 import { renderPackageRow } from '../../../../src/family/webview/packageRow';
+import { allHeld } from '../../../../src/family/webview/selection';
 import type { InstalledPackage, PackageInstall, SearchResultItem } from '../shared/model';
 import { distinctVulnerabilities, highestSeverity } from '../../../../src/family/severity';
 import { distinct, issueText, uncheckedText } from './checks';
@@ -41,6 +42,8 @@ export function renderPackageList(
   scope: (install: PackageInstall) => boolean,
   actions: ListActions,
   change: ChangeState,
+  /** The row's tick box on Updates, when the package can be chosen. */
+  choice?: (entry: InstalledPackage) => HTMLElement | undefined,
 ): HTMLElement {
   return renderRowList(
     listLabel(kind),
@@ -52,7 +55,7 @@ export function renderPackageList(
       const target = kind === 'consolidate' ? consolidationTarget(installedPackage) : updateVersion;
 
       return renderPackageRow(
-        installedRow(installedPackage, installs, kind, target),
+        { ...installedRow(installedPackage, installs, kind, target), held: allHeld(installs) },
         () => actions.openPackage(installedPackage.id, kind),
         kind === 'consolidate'
           ? consolidateAction(installedPackage.id, installs, target, actions, change)
@@ -69,6 +72,7 @@ export function renderPackageList(
               version: updateVersion,
               writable: change.writable,
             }),
+        choice?.(installedPackage),
       );
     }),
   );

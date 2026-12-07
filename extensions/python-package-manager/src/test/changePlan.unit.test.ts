@@ -11,6 +11,9 @@ import {
 import { REQUIREMENTS_READ_ONLY } from '../extension/changeGuards';
 import type { ProjectSummary } from '../shared/model';
 import { found, listOf, project, reference } from './support/changes';
+import { normalizeName } from '../shared/names';
+import { workspaceShareGroup } from '../../../../src/family/extension/holds';
+import { storeHolding } from '../../../../src/family/test/support/holdStorage';
 
 const DEV = { kind: 'group', name: 'dev' } as const;
 const shape = (plan: Plan): unknown =>
@@ -354,5 +357,69 @@ describe('planConsolidate', () => {
       ),
       [],
     );
+  });
+});
+
+/*
+ * Holds, as the host plans with them: Update all, Update selected, a row's Update and Consolidate
+ * all plan from `HoldStore.without` over the packages, grouped by uv workspace (see `holds.ts`).
+ */
+describe('holds, as the host plans with them', () => {
+  const workspace = { name: 'root', uri: 'file:///work/pyproject.toml' };
+  const lock = { kind: 'read', relativePath: 'uv.lock' } as const;
+  const one = project('one', [reference('alpha', '>=1', '1.0.0')], { lock, workspace });
+  const two = project('two', [reference('alpha', '>=1', '1.0.0')], { lock, workspace });
+  const high = project('high', [reference('alpha', '>=1', '1.2.0')]);
+  const projects = [APP, one, two, high];
+  const packages = listOf(projects, LOOKUPS);
+
+  async function free(heldIn: readonly ProjectSummary[]) {
+    // Written another way than the declarations: PEP 503 makes it the same package.
+    const store = await storeHolding(normalizeName, 'ALPHA', uris(...heldIn));
+    return store.without(packages, workspaceShareGroup(projects));
+  }
+
+  it('plans no update of a held package, from Update all, Update selected or its row', async () => {
+    const held = await free([APP]);
+
+    for (const lockOnly of [true, false]) {
+      const request = { ids: ['alpha'], lockOnly, projectUris: uris(APP), projects };
+      assert.ok(planUpdate({ ...request, packages }).steps.length > 0, 'unheld, it moves');
+      assert.deepEqual(planUpdate({ ...request, packages: held }).steps, []);
+    }
+  });
+
+  it('leaves a held member alone when another member of its workspace is updated', async () => {
+    const plan = planUpdate({
+      ids: ['alpha'],
+      lockOnly: true,
+      packages: await free([one]),
+      projectUris: uris(two, APP),
+      projects,
+    });
+
+    assert.deepEqual(
+      plan.steps.map((step) => step.project.name),
+      ['app'],
+    );
+  });
+
+  it('plans no Consolidate of a held package', async () => {
+    const request = { ids: ['alpha'], projectUris: uris(APP), projects };
+
+    assert.ok(planConsolidate({ ...request, packages }).steps.length > 0);
+    assert.deepEqual(planConsolidate({ ...request, packages: await free([APP]) }).steps, []);
+  });
+
+  it('still installs a version chosen in the details: that is an explicit choice', () => {
+    const plan = planInstall({
+      id: 'alpha',
+      packages,
+      projectUris: uris(APP),
+      projects,
+      version: '1.2.0',
+    });
+
+    assert.equal(plan.steps.length, 1);
   });
 });

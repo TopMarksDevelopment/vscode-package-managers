@@ -685,6 +685,38 @@ describe('changes, once they can be made', () => {
     });
   });
 
+  it('sends only the chosen packages with Update selected, and leaves a held one out', () => {
+    const heldGamma: InstalledPackage = {
+      ...GAMMA,
+      installs: GAMMA.installs.map((entry) => ({ ...entry, held: 'shared' as const })),
+    };
+    const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+    harness.app.handleMessage({ state: writable(HTTP, GAMMA), type: 'state' });
+    click(harness, '[data-key="select:gamma"]');
+    click(harness, '[data-key="update-selected"]');
+
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['gamma'],
+      lockOnly: true,
+      projectUris: [APP.uri],
+      type: 'updatePackages',
+    });
+
+    harness.app.handleMessage({ state: writable(HTTP, heldGamma), type: 'state' });
+    assert.equal(harness.document.querySelector('[data-key="select:gamma"]'), null);
+    assert.match(
+      harness.document.body.textContent ?? '',
+      /Held: it shares a version setting with a held one/u,
+    );
+    click(harness, '[data-key="update-all"]');
+    assert.deepEqual(harness.posted.at(-1), {
+      ids: ['http'],
+      lockOnly: true,
+      projectUris: [APP.uri],
+      type: 'updatePackages',
+    });
+  });
+
   it('says why Update all has nothing to move when every update is past its constraint', () => {
     const past: InstalledPackage = {
       ...GAMMA,

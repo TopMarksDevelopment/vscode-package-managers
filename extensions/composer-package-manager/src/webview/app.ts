@@ -16,6 +16,15 @@ import {
 import { formatCount } from '../../../../src/family/text';
 import { button, el } from '../../../../src/family/webview/dom';
 import {
+  allHeld,
+  chooseUpdates,
+  renderDetailsHold,
+  renderRowSelect,
+  renderSelectionActions,
+  withHeldBlocked,
+  withHoldControl,
+} from '../../../../src/family/webview/selection';
+import {
   bindDisclosure,
   createDisclosureState,
   renderDisclosurePanel,
@@ -116,6 +125,8 @@ export class PackageManagerApp {
   private search: SearchState | undefined;
   private readonly searchAfterPause = createDebouncer();
   private selection = new Set<string>();
+  /** The packages chosen on Updates; checked against the list each time it is drawn. */
+  private chosenUpdates = new Set<string>();
   private state: PackageManagerState | undefined;
   private readonly tabStrip = createTabStripState();
   private readonly toolbar: HTMLElement;
@@ -451,14 +462,17 @@ export class PackageManagerApp {
 
   private renderPackages(state: PackageManagerState, kind: PackageListKind): HTMLElement {
     const query = this.ui.query.trim().toLowerCase();
-    const packages = state.packages.filter(
-      (entry) =>
-        entry.id.toLowerCase().includes(query) &&
-        this.scopedInstalls(entry).length > 0 &&
-        (kind !== 'updates' || this.hasUpdate(entry)) &&
-        (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
-        (kind !== 'consolidate' || this.isConsolidationCandidate(entry)),
-    );
+    const packages = state.packages
+      .filter(
+        (entry) =>
+          entry.id.toLowerCase().includes(query) &&
+          this.scopedInstalls(entry).length > 0 &&
+          (kind !== 'updates' || this.hasUpdate(entry)) &&
+          (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
+          (kind !== 'consolidate' || this.isConsolidationCandidate(entry)),
+      )
+      // A held install reads as one that cannot be changed, so every list action leaves it.
+      .map((entry) => withHeldBlocked(entry, 'changeBlockedReason'));
     const container = el('div', {});
 
     if (state.projects.length === 0) {
@@ -530,9 +544,29 @@ export class PackageManagerApp {
             this.host.post({ ids, lockOnly: false, projectUris, type: 'updatePackages' }),
         },
         this.change,
+        kind === 'updates' ? (entry) => this.renderChoice(entry) : undefined,
       ),
     );
     return container;
+  }
+
+  /** A row's tick box on Updates, for a package Update all would move; none for a held one. */
+  private renderChoice(entry: InstalledPackage): HTMLElement | undefined {
+    const installs = this.scopedInstalls(entry).filter((install) => install.updateVersion);
+
+    return installs.some(lockMovable)
+      ? renderRowSelect(
+          entry.id,
+          this.chosenUpdates.has(entry.id),
+          (checked) => this.chooseUpdates([entry.id], checked),
+          !this.change.writable,
+        )
+      : undefined;
+  }
+
+  private chooseUpdates(ids: readonly string[], selected: boolean): void {
+    chooseUpdates(this.chosenUpdates, ids, selected);
+    this.render();
   }
 
   /**
@@ -549,6 +583,10 @@ export class PackageManagerApp {
     const nothingToMove = open.length === staying;
     const change = this.change;
     const { writable } = change;
+    // A package can be chosen when Update all would move it; a held one cannot (see holds.ts).
+    const choosable = packages
+      .filter((entry) => this.scopedInstalls(entry).some(lockMovable))
+      .map((entry) => entry.id);
     const none =
       'Update all moves only the lock, and every update here needs a new constraint or cannot be changed.';
     // Behind a button, not a hover: it has to reach the keyboard and a screen reader, and it takes
@@ -568,6 +606,26 @@ export class PackageManagerApp {
         el(
           'span',
           { className: 'heading-actions' },
+          ...renderSelectionActions({
+            choosable,
+            disabled: !writable,
+            onSelect: (ids, selected) => this.chooseUpdates(ids, selected),
+            onUpdateSelected: (ids) =>
+              this.host.post({
+                ids,
+                lockOnly: true,
+                projectUris: [
+                  ...new Set(
+                    packages
+                      .filter((entry) => ids.includes(entry.id))
+                      .flatMap((entry) => this.scopedInstalls(entry).filter(lockMovable))
+                      .map((install) => install.projectUri),
+                  ),
+                ],
+                type: 'updatePackages',
+              }),
+            selected: this.chosenUpdates,
+          }),
           message
             ? renderInfoButton({
                 ...note,
@@ -582,7 +640,9 @@ export class PackageManagerApp {
             'Update all',
             () =>
               this.host.post({
-                ids: packages.map((entry) => entry.id),
+                ids: packages
+                  .filter((entry) => !allHeld(this.scopedInstalls(entry)))
+                  .map((entry) => entry.id),
                 lockOnly: true,
                 projectUris: [...new Set(installs.map((install) => install.projectUri))],
                 type: 'updatePackages',
@@ -726,7 +786,17 @@ export class PackageManagerApp {
 
   private renderDetails(state: PackageManagerState, details: DetailsState): HTMLElement {
     const installed = state.packages.find((entry) => entry.id === details.id);
+    const shown = installed ? this.scopedInstalls(installed) : [];
+    const hold = renderDetailsHold(details.id, shown, (message) => this.host.post(message));
 
+    return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
+  }
+
+  private renderDetailsSection(
+    state: PackageManagerState,
+    details: DetailsState,
+    installed: InstalledPackage | undefined,
+  ): HTMLElement {
     return renderDetails(
       {
         aboutOpen: this.disclosures.isOpen('project-about'),
@@ -976,4 +1046,14 @@ function emptyMessage(
   return context.unchecked > 0
     ? 'No known vulnerabilities in the packages that could be checked.'
     : 'No known vulnerabilities were reported for the locked packages.';
+}
+
+/** An update Update all can take: through the lock, in a project that can be changed and is not held. */
+function lockMovable(install: PackageInstall): boolean {
+  return (
+    install.updateVersion !== undefined &&
+    !install.held &&
+    !install.changeBlockedReason &&
+    install.updateRoute !== 'constraint'
+  );
 }
