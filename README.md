@@ -23,6 +23,8 @@ Each ecosystem is its own extension, built around that ecosystem's real tooling 
 install only what you use. They share a look, a layout and a home in the **Top Marks Package
 Managers** Activity Bar container.
 
+![VS Code with the Top Marks Package Managers side bar open: the JavaScript manager's Updates tab lists outdated and vulnerable npm packages from two demo projects, the other managers sit collapsed above and below it, and one project's package.json is open in the editor](docs/images/suite-overview.png)
+
 > [!IMPORTANT]
 >
 > These extensions are in preview. Review package changes in source control before committing them,

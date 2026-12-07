@@ -46,6 +46,7 @@ export default [
         console: 'readonly',
         fetch: 'readonly',
         process: 'readonly',
+        WebSocket: 'readonly',
       },
     },
   },
