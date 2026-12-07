@@ -471,9 +471,11 @@ the public registry least of all, is asked for the name.
 - Workflows install with `npm ci --ignore-scripts`, use each action by its commit and have read-only
   tokens by default. No publishing credential is stored, in the repository or in GitHub:
   `publish.yml` publishes by Marketplace Trusted Publishing, trading a GitHub OIDC token for a
-  Marketplace credential that lasts 15 minutes, and the Marketplace's policy accepts tokens only
+  Marketplace credential that lasts 15 minutes, and by Open VSX trusted publishing, trading one for
+  an Open VSX token that can publish one extension for minutes. Each registry accepts tokens only
   from this workflow in the `marketplace` environment
-  ([Trusted Publishing](CONTRIBUTING.md#trusted-publishing)).
+  ([Trusted Publishing](CONTRIBUTING.md#trusted-publishing), [Open VSX](CONTRIBUTING.md#open-vsx)).
+  No `OVSX_PAT` is set, as ovsx would use it in place of trusted publishing.
 - One job may ask for such a token, behind that environment's approval. It builds, tests and decides
   nothing: it publishes what an earlier job built and chose. No job of `publish.yml` restores a
   cache. Every step of that job can ask GitHub for a token, so its steps run only pinned actions, an

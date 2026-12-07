@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
 
@@ -11,7 +12,11 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
 
   async findManifests() {
-    const uris = await findWorkspaceFiles('**/composer.json', { excludedFolders: EXCLUDED });
+    // One more than is read, so a repository with too many is noticed rather than cut silently.
+    const uris = await findWorkspaceFiles('**/composer.json', {
+      excludedFolders: EXCLUDED,
+      maxResults: MAX_PROJECTS + 1,
+    });
     // Only files on this machine's disk: a project is run in its folder's `fsPath`, and a workspace
     // folder of another scheme, which a committed `.code-workspace` can list, still has one
     // (`x-any:/` gives `/`) that is not the project's.

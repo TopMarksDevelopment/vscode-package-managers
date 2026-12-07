@@ -173,6 +173,8 @@ The extension host side, in `src/family/extension/`:
   starting a program ([Choosing a program](#choosing-a-program)).
 - `discoveryExcludes.ts` and `workspaceSearch.ts`: how every manager finds its project files
   ([Workspace folders](#workspace-folders)).
+- `projectCap.ts`: `MAX_PROJECTS`, the 1,000 project files a manager reads, and the warning it shows
+  past them. NuGet, JavaScript and Composer use it; the other managers still hold their own copy.
 - `fileWrites.ts`, `symbolicLink.ts` and `workspaceFolder.ts`: the one writer for a file a manager
   edits itself ([Editing a file no tool edits](#editing-a-file-no-tool-edits)), and the rule that
   only `file:` workspace folders count.
@@ -658,6 +660,8 @@ What the managers share cannot do the following. Each user-facing limit is also 
 
 ## Releases
 
-`publish.yml` makes a release with Marketplace Trusted Publishing, so no publishing token is stored;
-how, and the policy it needs, is in [Releases](../../CONTRIBUTING.md#releases) and
-[Trusted Publishing](../../CONTRIBUTING.md#trusted-publishing).
+`publish.yml` makes a release to the Marketplace and Open VSX with each registry's trusted
+publishing, so no publishing token is stored; how, and the policy each needs, is in
+[Releases](../../CONTRIBUTING.md#releases),
+[Trusted Publishing](../../CONTRIBUTING.md#trusted-publishing) and
+[Open VSX](../../CONTRIBUTING.md#open-vsx).
