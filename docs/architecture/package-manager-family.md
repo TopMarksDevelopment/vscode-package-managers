@@ -173,6 +173,8 @@ The extension host side, in `src/family/extension/`:
   starting a program ([Choosing a program](#choosing-a-program)).
 - `discoveryExcludes.ts` and `workspaceSearch.ts`: how every manager finds its project files
   ([Workspace folders](#workspace-folders)).
+- `projectCap.ts`: `MAX_PROJECTS`, the 1,000 project files a manager reads, and the warning it shows
+  past them. NuGet, JavaScript and Composer use it; the other managers still hold their own copy.
 - `fileWrites.ts`, `symbolicLink.ts` and `workspaceFolder.ts`: the one writer for a file a manager
   edits itself ([Editing a file no tool edits](#editing-a-file-no-tool-edits)), and the rule that
   only `file:` workspace folders count.
