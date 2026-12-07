@@ -1,19 +1,20 @@
 // Checks, in Publish's token job and before anything is published, that every VSIX the build made
-// is what the commit says it is. vsce takes the publisher and the extension it publishes from
-// inside each file, and the credential it is given is good for the whole publisher, so a build that
-// was compromised could otherwise put another extension of the publisher, or another version or
+// is what the commit says it is. vsce and ovsx take the publisher and the extension they publish
+// from inside each file, and vsce's credential is good for the whole publisher, so a build that was
+// compromised could otherwise put another extension of the publisher, or another version or
 // channel, in a file with an allowed name.
 //
 // What is expected comes from the commit this job checked out, which the build cannot change:
 // `extensions/*/package.json`, and the plan, which the build decides before it installs or runs
-// anything. Each entry of the plan is checked, and then every file in `dist/`, and only when all of
-// them pass does the run go on to publish. Nothing is installed for this: it uses Node.js alone,
-// and reads the two files it needs from each archive itself, refusing an archive that is not
-// plainly one (two entries with one name, an entry that is encrypted, ZIP64), so that what it reads
-// is what vsce and the Marketplace read.
+// anything. Each entry of the plan is checked, and each registry's plan against it, and then every
+// file in `dist/`, and only when all of them pass does the run go on to publish. Nothing is
+// installed for this: it uses Node.js alone, and reads the two files it needs from each archive
+// itself, refusing an archive that is not plainly one (two entries with one name, an entry that is
+// encrypted, ZIP64), so that what it reads is what vsce and the registries read.
 //
-//   node scripts/check-vsix.mjs    reads PLAN, `extensions/*/package.json` and `dist/`, and exits 1
-//                                  with every problem it found, or 0 when there is none
+//   node scripts/check-vsix.mjs    reads PLAN, MARKETPLACE_PLAN, OPEN_VSX_PLAN,
+//                                  `extensions/*/package.json` and `dist/`, and exits 1 with every
+//                                  problem it found, or 0 when there is none
 
 import { Buffer } from 'node:buffer';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
@@ -42,14 +43,15 @@ const ENTRY = new RegExp(`^(pre-release|release):([a-z0-9-]+-${VERSION}\\.vsix)$
  * The plan's entries, or the problems with its shape.
  *
  * @param {string} plan `pre-release:<file>` and `release:<file>` entries, separated by spaces
+ * @param {boolean} [mayBeEmpty] whether a plan with no entry is one: a registry's may be
  * @returns {{ entries: { preRelease: boolean, file: string }[], problems: string[] }}
  */
-export function parsePlan(plan) {
+export function parsePlan(plan, mayBeEmpty = false) {
   const words = plan.split(/[ \t]+/u).filter((word) => word !== '');
   const problems = [];
   const entries = [];
 
-  if (words.length === 0) {
+  if (words.length === 0 && !mayBeEmpty) {
     problems.push('The build did not decide what to publish.');
   }
 
@@ -238,6 +240,11 @@ export function readVsixManifest(text) {
     attributes.set(name, value);
   }
 
+  // Every VSIX is universal: one for a platform would be offered only there, by both registries.
+  if (attributes.has('TargetPlatform')) {
+    throw refuse('names a target platform, where every VSIX this makes is universal');
+  }
+
   const [publisher, id, version] = ['Publisher', 'Id', 'Version'].map((name) => {
     const value = attributes.get(name);
 
@@ -301,13 +308,35 @@ export function readVsix(archive) {
  *
  * @param {{
  *   plan: string,
+ *   registries: Readonly<Record<string, string>>,
  *   extensions: readonly { publisher: string, name: string, version: string }[],
  *   files: ReadonlyMap<string, Uint8Array>,
- * }} input `extensions` from the commit; `files` every file in `dist/`, by name
+ * }} input `plan` every entry any registry publishes; `registries` each registry's plan, by the
+ * name a message gives it; `extensions` from the commit; `files` every file in `dist/`, by name
  * @returns {string[]} empty when everything matches
  */
-export function checkVsixFiles({ plan, extensions, files }) {
+export function checkVsixFiles({ plan, registries, extensions, files }) {
   const { entries, problems } = parsePlan(plan);
+  const sameEntry = (a) => (b) => a.file === b.file && a.preRelease === b.preRelease;
+  const registryEntries = Object.entries(registries).flatMap(([registry, registryPlan]) => {
+    const parsed = parsePlan(registryPlan, true);
+
+    problems.push(...parsed.problems.map((problem) => `${registry}: ${problem}`));
+
+    return parsed.entries.map((entry) => ({ registry, entry }));
+  });
+
+  // A registry publishes only what is checked here, and the release lists only what was published.
+  for (const { registry, entry } of registryEntries) {
+    if (!entries.some(sameEntry(entry))) {
+      problems.push(`${registry}'s plan holds ${entry.file}, which the plan does not, as it is.`);
+    }
+  }
+  for (const entry of entries) {
+    if (!registryEntries.some((other) => sameEntry(entry)(other.entry))) {
+      problems.push(`The plan holds ${entry.file}, which no registry's plan publishes.`);
+    }
+  }
   const byFile = new Map(
     extensions.map((extension) => [vsixName(extension.name, extension.version), extension]),
   );
@@ -383,6 +412,10 @@ function main() {
 
   const problems = checkVsixFiles({
     plan: process.env.PLAN ?? '',
+    registries: {
+      'The Marketplace': process.env.MARKETPLACE_PLAN ?? '',
+      'Open VSX': process.env.OPEN_VSX_PLAN ?? '',
+    },
     extensions: readManifests(),
     files,
   });
