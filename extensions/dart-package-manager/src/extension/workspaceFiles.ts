@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 
 import { readTextUpTo } from '../../../../src/family/extension/fileText';
+import { PROJECT_SEARCH_LIMIT } from '../../../../src/family/extension/projectCap';
 import { filesOnDisk } from '../../../../src/family/extension/workspaceFolder';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
-import { MAX_PROJECTS } from './projects';
 
 /**
  * Folders that are never a project's own: what pub and Flutter's tooling write (which holds copies
@@ -26,10 +26,9 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
 
   async findFiles() {
-    // One more than is read, so a repository with too many is noticed rather than cut silently.
     const pubspecs = await findWorkspaceFiles('**/pubspec.yaml', {
       excludedFolders: EXCLUDED,
-      maxResults: MAX_PROJECTS + 1,
+      maxResults: PROJECT_SEARCH_LIMIT,
     });
 
     // Only files on this disk: a project's folder is where pub runs.

@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
 
 import { readTextUpTo } from '../../../../src/family/extension/fileText';
+import { MAX_PROJECTS, PROJECT_SEARCH_LIMIT } from '../../../../src/family/extension/projectCap';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
-import { localFolders, MAX_PROJECTS } from './projects';
+import { localFolders } from './projects';
 
 /** Vendored sources and fixtures hold go.mod files of their own, which are not the project's. */
 const EXCLUDED = ['vendor', 'testdata'];
@@ -13,9 +14,11 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
 
   async findFiles() {
-    // One more than is read, so a repository with too many is noticed rather than cut silently.
     const [goMods, goWorks] = await Promise.all([
-      findWorkspaceFiles('**/go.mod', { excludedFolders: EXCLUDED, maxResults: MAX_PROJECTS + 1 }),
+      findWorkspaceFiles('**/go.mod', {
+        excludedFolders: EXCLUDED,
+        maxResults: PROJECT_SEARCH_LIMIT,
+      }),
       // A go.work only decides which modules belong together, so the workspace's own settings,
       // which apply before trust, do not hide one.
       findWorkspaceFiles('**/go.work', {

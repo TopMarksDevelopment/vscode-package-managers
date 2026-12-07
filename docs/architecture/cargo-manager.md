@@ -42,11 +42,11 @@ A project is a `Cargo.toml` with a `[package]` or a `[workspace]` table, outside
   table (`workspace = 1`, a `[[package]]` copied from a lockfile) names the file in a warning, and
   it lists no project.
 - **The work is bounded**, because the repository is untrusted and discovery runs before trust
-  (`projects.ts`). At most 1,000 `Cargo.toml` files (`MAX_MANIFESTS`), 200 `members` and 200
-  `exclude` entries per root (`MAX_WORKSPACE_PATTERNS`, `manifest.ts`), and a matching budget of 100
-  million characters, a pattern's length times a folder's (`MAX_MEMBERSHIP_WORK`). Past any of them
-  no project is listed and a warning says why: membership decides which `Cargo.lock` a change
-  writes, so a guess is worse than nothing.
+  (`projects.ts`). At most 1,000 `Cargo.toml` files (the family's `MAX_PROJECTS`, `projectCap.ts`),
+  200 `members` and 200 `exclude` entries per root (`MAX_WORKSPACE_PATTERNS`, `manifest.ts`), and a
+  matching budget of 100 million characters, a pattern's length times a folder's
+  (`MAX_MEMBERSHIP_WORK`). Past any of them no project is listed and a warning says why: membership
+  decides which `Cargo.lock` a change writes, so a guess is worse than nothing.
 - **Reading needs neither Rust nor Cargo.** TOML is read by `smol-toml` (`toml.ts`), bounded in
   size: a manifest or configuration file to 2 MB, a lockfile to 16 MB. Every table has a null
   prototype and is read only through its own keys. A parse error keeps the line, column and reason,

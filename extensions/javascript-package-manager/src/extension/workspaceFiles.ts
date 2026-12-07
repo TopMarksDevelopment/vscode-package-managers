@@ -6,7 +6,7 @@ import {
   samePath,
   writeRefusal,
 } from '../../../../src/family/extension/fileWrites';
-import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
+import { PROJECT_SEARCH_LIMIT } from '../../../../src/family/extension/projectCap';
 import { localFolderPaths } from '../../../../src/family/extension/workspaceFolder';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import { foldersOnDisk, manifestsOnDisk } from './localFiles';
@@ -53,11 +53,10 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   },
 
   async findManifests() {
-    // One more than is read, so a repository with too many is noticed rather than cut silently.
     return manifestsOnDisk(
       await findWorkspaceFiles('**/package.json', {
         excludedFolders: EXCLUDED,
-        maxResults: MAX_PROJECTS + 1,
+        maxResults: PROJECT_SEARCH_LIMIT,
       }),
     );
   },

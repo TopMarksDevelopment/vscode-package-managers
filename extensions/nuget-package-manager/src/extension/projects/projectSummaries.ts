@@ -16,13 +16,10 @@ export async function summarizeProjects(
 ): Promise<ProjectDiscoveryResult> {
   const loader = new MsbuildFileLoader(fileSystem);
   const warnings: string[] = [];
-  // Sorted before the cap, as the list is, so the projects read are the first ones listed.
-  const capped = capProjects(
-    [...locations].sort((left, right) =>
-      fileSystem.displayPath(left).localeCompare(fileSystem.displayPath(right)),
-    ),
-    '.csproj, .fsproj and .vbproj files',
-  );
+  const capped = capProjects(locations, {
+    kind: '.csproj, .fsproj and .vbproj files',
+    pathOf: (location) => fileSystem.displayPath(location),
+  });
   const projects = await Promise.all(
     capped.read.map(async (location): Promise<ProjectSummary | undefined> => {
       try {

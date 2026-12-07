@@ -1,6 +1,7 @@
 import type { NamedRepository } from './gitAddresses';
 import { repositoriesMatchedByPath } from './gitAddresses';
 import { withheldCredentials } from './toolEffects';
+import { capProjects, MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { formatCount } from '../../../../src/family/text';
 import type {
@@ -139,38 +140,34 @@ type LockRead =
   | { readonly kind: 'read'; readonly lock: Lock; readonly location: string }
   | { readonly kind: 'unread'; readonly location: string; readonly reason: string };
 
-/** More projects than any real repository has; a repository chooses how many it holds. */
-export const MAX_PROJECTS = 1000;
-
 export async function discoverProjects(
   files: WorkspaceFiles,
   options: DiscoveryOptions,
 ): Promise<Discovery> {
   const found = await files.findFiles();
-  const byPath = (left: string, right: string): number =>
-    files.join(left).localeCompare(files.join(right));
   // An environment holds manifests of what is installed in it, which are not the project's.
   const environments = found.environments.map((location) => `${files.join(location, '..')}/`);
   const outside = (location: string): boolean =>
     !environments.some((folder) => files.join(location).startsWith(folder));
-  const pyprojects = found.pyprojects.filter(outside).sort(byPath);
-  const requirements = found.requirements.filter(outside).sort(byPath);
+  // Both kinds share one cap, as NuGet's three project files do: each is a project of its own, and
+  // the view's messages name at most 1,000 projects, so a change across every project still fits.
+  const capped = capProjects([...found.pyprojects, ...found.requirements].filter(outside), {
+    kind: 'pyproject.toml and requirements files',
+    pathOf: (location) => files.displayPath(location),
+  });
+  const isPyproject = new Set(found.pyprojects);
+  const pyprojects = capped.read.filter((location) => isPyproject.has(location));
+  const requirements = capped.read.filter((location) => !isPyproject.has(location));
   const uvTomls = new Set(
     found.uvTomls.filter(outside).map((location) => files.join(location, '..')),
   );
-  const warnings: string[] = [];
+  const warnings: string[] = capped.warning === undefined ? [] : [capped.warning];
   const trustedHosts = options.trustedHosts ?? new TrustedHosts();
   const book = new IndexBook({ trusted: options.trusted, trustedHosts, user: options.user });
 
-  if (pyprojects.length + requirements.length > MAX_PROJECTS) {
-    warnings.push(
-      `The workspace has more than ${String(MAX_PROJECTS)} pyproject.toml and requirements files; only the first ${String(MAX_PROJECTS)} are read.`,
-    );
-  }
-
   const candidates: Candidate[] = [];
 
-  for (const location of pyprojects.slice(0, MAX_PROJECTS)) {
+  for (const location of pyprojects) {
     const text = await files.readText(location, MAX_PYPROJECT_CHARACTERS);
 
     if (text === undefined) {
@@ -351,7 +348,7 @@ export async function discoverProjects(
     );
   }
 
-  for (const location of requirements.slice(0, Math.max(0, MAX_PROJECTS - candidates.length))) {
+  for (const location of requirements) {
     const text = await files.readText(location, MAX_REQUIREMENTS_CHARACTERS);
 
     if (text === undefined) {

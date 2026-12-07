@@ -3,11 +3,11 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
 
 import { readTextIfPresent, readTextUpTo } from '../../../../src/family/extension/fileText';
+import { MAX_PROJECTS, PROJECT_SEARCH_LIMIT } from '../../../../src/family/extension/projectCap';
 import { filesOnDisk } from '../../../../src/family/extension/workspaceFolder';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import { parentFolderPath } from './diskPaths';
 import type { WorkspaceFiles } from './projects';
-import { MAX_PROJECTS } from './projects';
 
 /**
  * Folders that are never a project's own: the usual names of an environment, and what a build
@@ -32,14 +32,13 @@ const REQUIREMENTS =
 /** Environments are looked for everywhere but in the folders every manager leaves out. */
 const ENVIRONMENT_EXCLUDED: readonly string[] = [];
 
-const projectSearch = { excludedFolders: EXCLUDED, maxResults: MAX_PROJECTS + 1 };
+const projectSearch = { excludedFolders: EXCLUDED, maxResults: PROJECT_SEARCH_LIMIT };
 
 /** Locations are URI strings, which keeps them serializable for the webview and for messages. */
 export const vscodeWorkspaceFiles: WorkspaceFiles = {
   displayPath: (location) => vscode.workspace.asRelativePath(vscode.Uri.parse(location), false),
 
   async findFiles() {
-    // One more than is read, so a repository with too many is noticed rather than cut silently.
     const [pyprojects, requirements, environments, uvTomls] = await Promise.all([
       findWorkspaceFiles('**/pyproject.toml', projectSearch),
       findWorkspaceFiles(REQUIREMENTS, projectSearch),

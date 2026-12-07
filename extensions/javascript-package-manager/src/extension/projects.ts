@@ -50,14 +50,15 @@ export async function discoverProjects(
   files: WorkspaceFiles,
   fallbackManager: string,
 ): Promise<Discovery> {
-  const manifests = [...(await files.findManifests())].sort((left, right) =>
-    files.displayPath(left).localeCompare(files.displayPath(right)),
-  );
+  const manifests = await files.findManifests();
   const lockfiles = new Map<string, Promise<LockfileReader | undefined>>();
   const warnings: string[] = [];
   const projects: ProjectSummary[] = [];
 
-  const capped = capProjects(manifests, 'package.json files');
+  const capped = capProjects(manifests, {
+    kind: 'package.json files',
+    pathOf: (location) => files.displayPath(location),
+  });
 
   if (capped.warning) {
     warnings.push(capped.warning);

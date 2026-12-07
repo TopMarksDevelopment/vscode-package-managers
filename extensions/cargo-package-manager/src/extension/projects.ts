@@ -1,4 +1,5 @@
 import { globMatches } from '../../../../src/family/extension/glob';
+import { capProjects } from '../../../../src/family/extension/projectCap';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { DependencyReference, LockStatus, ProjectSummary } from '../shared/model';
 import { isValidCrateName } from '../shared/names';
@@ -40,9 +41,6 @@ interface Candidate {
 /** The longest a members pattern is read, which is far more than any real one. */
 const MAX_PATTERN = 1024;
 
-/** More manifests than any real repository has; the search asks for one more, to notice. */
-export const MAX_MANIFESTS = 1000;
-
 /**
  * Work of deciding which workspace each package belongs to, counted in characters: a pattern
  * matched against a folder costs at most their lengths' product. A repository's own manifests could
@@ -61,25 +59,22 @@ export async function discoverProjects(
   files: WorkspaceFiles,
   configuration: CargoConfiguration,
 ): Promise<Discovery> {
-  const locations = [...(await files.findManifests())].sort((left, right) =>
-    files.displayPath(left).localeCompare(files.displayPath(right)),
-  );
+  // A manifest past the cap could be any package's workspace root, which decides the Cargo.lock a
+  // change writes and restores, so past it none is read rather than a guess.
+  const capped = capProjects(await files.findManifests(), {
+    kind: 'Cargo.toml files',
+    noneWhenOver: 'this view cannot tell which workspace each package belongs to without them all.',
+    pathOf: (location) => files.displayPath(location),
+  });
 
-  // A manifest past the bound could be any package's workspace root, so none is read as a project.
-  if (locations.length > MAX_MANIFESTS) {
-    return {
-      projects: [],
-      warnings: [
-        `The workspace has more than 1,000 Cargo.toml files, more than this view reads, so it cannot tell which workspace each package belongs to and lists no project. Open a smaller folder.`,
-        ...configuration.warnings,
-      ],
-    };
+  if (capped.warning !== undefined) {
+    return { projects: [], warnings: [capped.warning, ...configuration.warnings] };
   }
 
   const warnings: string[] = [];
   const candidates: Candidate[] = [];
 
-  for (const location of locations) {
+  for (const location of capped.read) {
     const text = await files.readText(location, MAX_MANIFEST_CHARACTERS);
 
     if (text === undefined) {
