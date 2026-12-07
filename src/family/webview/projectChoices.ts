@@ -63,7 +63,8 @@ export interface ProjectChoicesModel {
   readonly about?: ProjectAbout | undefined;
   /**
    * Further ways to install, which apply only to projects that do not declare the package yet, since
-   * they would otherwise mean moving it. Without any, the disclosure is not drawn.
+   * they would otherwise mean moving it. Without any, or while none of them applies to what is
+   * selected, the disclosure is not drawn.
    */
   readonly alternatives?: readonly InstallAlternative[];
   /** Whether the disclosure is open; the app keeps it, because every state post draws the panel again. */
@@ -117,17 +118,12 @@ export function renderProjectChoices(
         ? 'Install'
         : 'Install / Update';
   const freshTargets = installTargets.filter((project) => !project.installed);
-  const alternatives = actions.toggleAlternatives ? (model.alternatives ?? []) : [];
-  // Said in the section, not only as a tooltip: when the choice is unavailable only because of the
-  // projects selected, nothing else on screen explains it. A read-only reason is already shown.
-  const alternativeNote =
-    alternatives.length > 0 &&
-    model.writable &&
-    model.version !== undefined &&
-    freshTargets.length === 0
-      ? 'More ways to install apply only to a project that does not declare the package yet.'
-      : undefined;
-  const alternativeReason = model.readOnlyReason ?? alternativeNote;
+  // An arrow that opens nothing usable is noise, and a disabled one needs a sentence to explain it,
+  // so while no choice applies Install stands alone. A read-only reason is said in the section
+  // already, and with no version there is nothing to install any way.
+  const alternativesApply = model.writable && Boolean(model.version) && freshTargets.length > 0;
+  const alternatives =
+    actions.toggleAlternatives && alternativesApply ? (model.alternatives ?? []) : [];
   const allUris = model.projects.map((project) => project.uri);
   const allSelected = allUris.length > 0 && allUris.every((uri) => model.selection.has(uri));
 
@@ -180,9 +176,6 @@ export function renderProjectChoices(
       ...(model.readOnlyReason ? { title: model.readOnlyReason } : {}),
     },
   );
-  // When none of the choices could be used, the button that opens them is as unavailable as they are.
-  // An open panel keeps its button, so it can still be closed.
-  const alternativesUnavailable = !model.writable || !model.version || freshTargets.length === 0;
   const moreButton = (): HTMLButtonElement =>
     el(
       'button',
@@ -194,12 +187,9 @@ export function renderProjectChoices(
           type: 'button',
         },
         className: 'split-more',
-        disabled: alternativesUnavailable && model.alternativesOpen !== true,
         key: 'details-install-more',
         onClick: () => actions.toggleAlternatives?.(),
-        title: alternativesUnavailable
-          ? (alternativeReason ?? 'More ways to install')
-          : 'More ways to install',
+        title: 'More ways to install',
       },
       codicon(model.alternativesOpen ? 'chevron-up' : 'chevron-down'),
     );
@@ -236,9 +226,6 @@ export function renderProjectChoices(
     model.readOnlyReason
       ? el('p', { className: 'notice', key: 'read-only-reason' }, model.readOnlyReason)
       : undefined,
-    alternativeNote
-      ? el('p', { className: 'notice', key: 'alternatives-reason' }, alternativeNote)
-      : undefined,
     el(
       'div',
       { className: 'details-actions' },
@@ -265,12 +252,7 @@ export function renderProjectChoices(
                   freshTargets.map((project) => project.uri),
                   alternative.id,
                 ),
-              {
-                className: 'secondary',
-                disabled: alternativesUnavailable,
-                key: `details-install-${alternative.id}`,
-                ...(alternativeReason ? { title: alternativeReason } : {}),
-              },
+              { className: 'secondary', key: `details-install-${alternative.id}` },
             ),
           ),
         )

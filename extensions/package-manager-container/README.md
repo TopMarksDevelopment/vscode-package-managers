@@ -1,6 +1,7 @@
 # Top Marks Package Managers
 
 [![Marketplace version](https://img.shields.io/visual-studio-marketplace/v/TopMarksDevelopment.top-marks-package-managers?label=Marketplace)](https://marketplace.visualstudio.com/items?itemName=TopMarksDevelopment.top-marks-package-managers)
+[![Open VSX version](https://img.shields.io/open-vsx/v/TopMarksDevelopment/top-marks-package-managers?label=Open%20VSX)](https://open-vsx.org/extension/TopMarksDevelopment/top-marks-package-managers)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/TopMarksDevelopment.top-marks-package-managers)](https://marketplace.visualstudio.com/items?itemName=TopMarksDevelopment.top-marks-package-managers)
 [![Rating](https://img.shields.io/visual-studio-marketplace/r/TopMarksDevelopment.top-marks-package-managers)](https://marketplace.visualstudio.com/items?itemName=TopMarksDevelopment.top-marks-package-managers&ssr=false#review-details)
 [![Licence: AGPL-3.0-only](https://img.shields.io/badge/licence-AGPL--3.0--only-0d6258)](https://github.com/TopMarksDevelopment/vscode-package-managers/blob/main/LICENSE)

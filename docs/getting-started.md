@@ -6,9 +6,13 @@
 - A folder on this machine's disk, local or remote. Virtual workspaces are not supported.
 - The tools of the ecosystems you use, as each manager's README lists under Requirements.
 
-## Install from the Marketplace
+## Install from the Marketplace or Open VSX
 
-1. Open the Extensions view in VS Code.
+Every extension is on the Visual Studio Marketplace, which VS Code installs from, and on
+[Open VSX](https://open-vsx.org/namespace/TopMarksDevelopment), which VSCodium, Cursor, Gitpod,
+Eclipse Theia and other editors install from. The steps are the same in each.
+
+1. Open the Extensions view.
 2. Search for **Top Marks Package Managers**, or for one manager by name, such as **Top Marks NuGet
    Package Manager**.
 3. Select **Install**. Installing a manager installs the shared container with it.
