@@ -2508,19 +2508,14 @@ describe('Composer PackageManagerApp', () => {
           harness.document.querySelector('[data-key="details-install-development"]'),
           null,
         );
+        // No project that could take it is selected, so there is nothing for the arrow to open.
+        assert.equal(harness.document.querySelector('[data-key="details-install-more"]'), null);
+
+        click(harness, `[data-key="project:${LIBRARY.uri}"]`);
         assert.equal(
           button(harness, 'details-install-more').getAttribute('aria-expanded'),
           'false',
         );
-        // No project that could take it is selected, so there is nothing for the button to open.
-        assert.equal(button(harness, 'details-install-more').disabled, true);
-        assert.match(
-          button(harness, 'details-install-more').title,
-          /does not declare the package/u,
-        );
-
-        click(harness, `[data-key="project:${LIBRARY.uri}"]`);
-        assert.equal(button(harness, 'details-install-more').disabled, false);
         click(harness, '[data-key="details-install-more"]');
 
         assert.equal(button(harness, 'details-install-more').getAttribute('aria-expanded'), 'true');
@@ -2778,7 +2773,7 @@ describe('Composer PackageManagerApp', () => {
         }
 
         // The check is only worth something if it looked at the buttons that are disabled.
-        assert.ok(checked > 60, `looked at ${checked} disabled buttons`);
+        assert.ok(checked > 50, `looked at ${checked} disabled buttons`);
       });
 
       it('has the Add form say why it is waiting, with no tooltip of its own, in every state', () => {

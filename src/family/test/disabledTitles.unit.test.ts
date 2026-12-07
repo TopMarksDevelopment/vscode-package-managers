@@ -51,7 +51,7 @@ describe('the disabled-title check', () => {
 
   it('lets an icon-only control repeat its accessible name', () => {
     const body = page(
-      '<button disabled aria-label="More ways to install" title="More ways to install"></button>',
+      '<button disabled aria-label="About these projects" title="About these projects"></button>',
     );
 
     assert.equal(disabledTitleReport(body).hidden.length, 0);

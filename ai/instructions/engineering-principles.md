@@ -22,8 +22,8 @@ in once a skill is invoked or a plan is being worked. See `ai/memories/engineeri
   the more expensive both the review and any rework become, and the more `main` has drifted
   underneath it by the time it lands.
 - **Deploy is a separate, deliberate step from merge** (a manually approved GitHub Actions release
-  that publishes the VSIX to the Visual Studio Marketplace) — merging to `main` is safe to do more
-  often than shipping is; don't let release caution delay reviewed changes.
+  that publishes the VSIX to the Visual Studio Marketplace and Open VSX) — merging to `main` is safe
+  to do more often than shipping is; don't let release caution delay reviewed changes.
 - **Make authorship traceable.** Conventional Commit subjects explain the change, bodies explain
   non-obvious reasons, and commits created with AI assistance include the appropriate
   `Co-Authored-By` trailer.

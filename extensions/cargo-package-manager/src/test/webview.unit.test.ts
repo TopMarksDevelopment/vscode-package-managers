@@ -508,7 +508,7 @@ describe('Cargo PackageManagerApp', () => {
       }
     }
 
-    assert.ok(checked >= 20, `looked at ${String(checked)} disabled buttons`);
+    assert.ok(checked >= 10, `looked at ${String(checked)} disabled buttons`);
   });
 
   describe('vulnerabilities', () => {

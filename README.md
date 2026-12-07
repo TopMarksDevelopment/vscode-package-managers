@@ -75,10 +75,12 @@ and the order are in
 
 ## Install
 
-Search the Marketplace for **Top Marks Package Managers**, or for a single manager by name. To try
-an unreleased build, run `npm run package` and install the VSIX files from `dist/`; the container
-goes first. Every extension needs VS Code 1.116 or later; an older one does not load them. See
-[Getting started](docs/getting-started.md).
+Search the Extensions view for **Top Marks Package Managers**, or for a single manager by name: each
+extension is on the Visual Studio Marketplace and on
+[Open VSX](https://open-vsx.org/namespace/TopMarksDevelopment), for VSCodium, Cursor and other
+editors that install from it. To try an unreleased build, run `npm run package` and install the VSIX
+files from `dist/`; the container goes first. Every extension needs VS Code 1.116 or later; an older
+one does not load them. See [Getting started](docs/getting-started.md).
 
 ## Security and limits
 
