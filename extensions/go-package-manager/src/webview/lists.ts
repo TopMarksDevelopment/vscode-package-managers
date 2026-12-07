@@ -12,6 +12,7 @@ import {
 } from '../../../../src/family/webview/packageList';
 import type { PackageRow } from '../../../../src/family/webview/packageRow';
 import { renderPackageRow } from '../../../../src/family/webview/packageRow';
+import { allHeld } from '../../../../src/family/webview/selection';
 import type { InstalledPackage, PackageInstall, SearchResultItem } from '../shared/model';
 import { distinct, uncheckedText } from './checks';
 
@@ -57,6 +58,8 @@ export function renderInstalledList(
   updateBlock: (install: PackageInstall) => string | undefined,
   /** Why one marked install cannot be moved to the target version, or undefined. */
   consolidateBlock: (install: PackageInstall) => string | undefined,
+  /** The row's tick box on Updates, when the module can be chosen. */
+  choice?: (entry: InstalledPackage) => HTMLElement | undefined,
 ): HTMLElement {
   return renderRowList(
     listLabel(kind),
@@ -91,6 +94,7 @@ export function renderInstalledList(
         .join(' ');
       const unchecked = distinct(installs.map(uncheckedText));
       const row: PackageRow = {
+        held: allHeld(installs),
         id: entry.id,
         key: `${kind}:${entry.id}`,
         placeholder: PLACEHOLDER,
@@ -124,6 +128,7 @@ export function renderInstalledList(
           version: updateVersion,
           writable: change.writable,
         }),
+        choice?.(entry),
       );
     }),
   );

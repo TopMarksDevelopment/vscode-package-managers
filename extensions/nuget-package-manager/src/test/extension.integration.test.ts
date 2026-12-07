@@ -441,6 +441,104 @@ suite('Top Marks NuGet Package Manager extension', function () {
     }
   });
 
+  test('leaves a held package alone, and updates it once released', async () => {
+    const harness = createHarness();
+    const original = await readFile(appUri.fsPath, 'utf8');
+
+    try {
+      await harness.provider.refresh();
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+      assert.equal(
+        harness
+          .lastState()
+          .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools')
+          ?.updateVersion,
+        '1.1.0',
+        'An update is offered, so only the hold can keep it from being made.',
+      );
+      await harness.provider.receive({
+        held: true,
+        id: 'fixture.tools',
+        projectUris: [appUri.toString()],
+        type: 'setHold',
+      });
+      assert.equal(
+        harness
+          .lastState()
+          .packages.find((installedPackage) => installedPackage.id === 'Fixture.Tools')?.installs[0]
+          ?.held,
+        'here',
+      );
+
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString()],
+        type: 'updatePackages',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.0\.0"/u,
+      );
+
+      // From a Consolidate or Updates row's details, the install is that row's change: held.
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        origin: 'consolidate',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.1.0',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.0\.0"/u,
+      );
+      assert.match(harness.fakeUi.information.at(-1) ?? '', /is held in the chosen projects/u);
+
+      // A version chosen anywhere else is an explicit choice, which a hold does not stop.
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.1.0',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.1\.0"/u,
+      );
+      await harness.provider.receive({
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'installPackage',
+        version: '1.0.0',
+      });
+
+      await harness.provider.receive({
+        held: false,
+        id: 'Fixture.Tools',
+        projectUris: [appUri.toString()],
+        type: 'setHold',
+      });
+      await harness.provider.receive({
+        ids: ['Fixture.Tools'],
+        projectUris: [appUri.toString()],
+        type: 'updatePackages',
+      });
+      assert.match(
+        await readFile(appUri.fsPath, 'utf8'),
+        /Include="Fixture\.Tools" Version="1\.1\.0"/u,
+      );
+      assert.deepEqual(harness.fakeUi.errors, []);
+    } finally {
+      harness.dispose();
+      await writeFile(appUri.fsPath, original);
+    }
+  });
+
   test('asks before one update that writes to several projects, and writes nothing when cancelled', async () => {
     const harness = createHarness();
     const originals = await Promise.all(

@@ -8,6 +8,8 @@ import {
   planUpdate,
 } from '../extension/changePlan';
 import type { InstalledPackage, PackageInstall, ProjectSummary } from '../shared/model';
+import { workspaceShareGroup } from '../../../../src/family/extension/holds';
+import { storeHolding } from '../../../../src/family/test/support/holdStorage';
 
 function project(name: string, extra: Partial<ProjectSummary> = {}): ProjectSummary {
   return {
@@ -734,5 +736,96 @@ describe('changes to [workspace.dependencies]', () => {
 
     assert.match(noLock.skipped[0]?.reason ?? '', /virtual workspace root|Cargo\.lock/u);
     assert.match(badKey.skipped[0]?.reason ?? '', /not a crate name/u);
+  });
+});
+
+/*
+ * Holds, as the host plans with them: Update all, Update selected, a row's Update and Consolidate
+ * all plan from `HoldStore.without` over the crates, grouped by workspace (see `holds.ts`).
+ */
+describe('holds, as the host plans with them', () => {
+  const ROOT = { name: 'work', uri: 'file:///work/Cargo.toml' };
+  const MEMBER_A = project('a', { workspace: ROOT });
+  const MEMBER_B = project('b', { workspace: ROOT });
+  const SOLO = project('solo', {
+    lock: { kind: 'read', relativePath: 'solo/Cargo.lock', version: 4 },
+  });
+  const projects = [MEMBER_A, MEMBER_B, SOLO];
+  const canonical = (name: string): string => name.toLowerCase().replaceAll('_', '-');
+  const serde = entry(
+    'serde',
+    ...['a', 'b', 'solo'].map((name) =>
+      install(name, {
+        baseline: '1.0.95',
+        key: 'serde',
+        updateRoute: 'lock',
+        updateVersion: '1.0.229',
+      }),
+    ),
+  );
+
+  async function free(
+    packages: readonly InstalledPackage[],
+    heldIn: readonly ProjectSummary[],
+  ): Promise<InstalledPackage[]> {
+    const store = await storeHolding(canonical, 'Serde', uris(...heldIn));
+    return store.without(packages, workspaceShareGroup(projects));
+  }
+
+  it('plans no update of a held crate, from Update all, Update selected or its row', async () => {
+    const packages = await free([serde], [SOLO]);
+
+    for (const lockOnly of [true, false]) {
+      const request = { ids: ['serde'], lockOnly, projects, projectUris: uris(SOLO) };
+      assert.equal(
+        planUpdate({ ...request, packages: [serde] }).steps.length,
+        1,
+        'unheld, it moves',
+      );
+      assert.deepEqual(planUpdate({ ...request, packages }).steps, []);
+    }
+  });
+
+  it('leaves a held member alone when another member of its workspace is updated', async () => {
+    const plan = planUpdate({
+      ids: ['serde'],
+      lockOnly: true,
+      packages: await free([serde], [MEMBER_A]),
+      projects,
+      projectUris: uris(MEMBER_B, SOLO),
+    });
+
+    assert.deepEqual(
+      plan.steps.map((step) => step.project.name),
+      ['solo'],
+    );
+  });
+
+  it('plans no Consolidate of a held crate', async () => {
+    const move = { kind: 'move', requirement: '1.0.229' } as const;
+    const consolidating: InstalledPackage = {
+      ...serde,
+      consolidation: { kind: 'needed', requirement: '1.0.229' },
+      installs: serde.installs.map((each) => ({ ...each, consolidation: move })),
+    };
+    const request = { ids: ['serde'], projects, projectUris: uris(SOLO) };
+
+    assert.equal(planConsolidate({ ...request, packages: [consolidating] }).steps.length, 1);
+    assert.deepEqual(
+      planConsolidate({ ...request, packages: await free([consolidating], [SOLO]) }).steps,
+      [],
+    );
+  });
+
+  it('still installs a version chosen in the details: that is an explicit choice', () => {
+    const plan = planInstall({
+      id: 'serde',
+      packages: [serde],
+      projects,
+      projectUris: uris(SOLO),
+      version: '1.0.229',
+    });
+
+    assert.equal(plan.steps.length, 1);
   });
 });

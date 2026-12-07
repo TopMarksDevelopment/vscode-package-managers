@@ -12,6 +12,8 @@ import { buildInstalledPackages } from '../extension/installedPackages';
 import type { ModuleLookup } from '../extension/installedPackages';
 import { discoverProjects } from '../extension/projects';
 import { memoryFiles } from './support/files';
+import { workspaceShareGroup } from '../../../../src/family/extension/holds';
+import { storeHolding } from '../../../../src/family/test/support/holdStorage';
 
 const SUM = 'example.test/alpha v1.0.0 h1:AAAA=\nexample.test/alpha v1.0.0/go.mod h1:BBBB=\n';
 
@@ -330,5 +332,90 @@ describe('planConsolidate', () => {
 
     assert.deepEqual(plan.steps, []);
     assert.equal(plan.skipped.length, 2);
+  });
+});
+
+describe('holds', () => {
+  function held(
+    packages: Awaited<ReturnType<typeof world>>['packages'],
+    marks: Readonly<Record<string, 'here' | 'shared'>>,
+  ) {
+    return packages.map((entry) => ({
+      ...entry,
+      installs: entry.installs.map((install) => {
+        const mark = marks[install.projectUri];
+        return mark ? { ...install, held: mark } : install;
+      }),
+    }));
+  }
+
+  it('leaves a held requirement out of an update, saying it is held, and updates the rest', async () => {
+    const { packages, projects, uri } = await world();
+    const plan = planUpdate({
+      ids: ['example.test/alpha'],
+      packages: held(packages, { [uri('b')]: 'here', [uri('c')]: 'shared' }),
+      projectUris: [uri('a'), uri('b'), uri('c')],
+      projects,
+    });
+
+    assert.ok(steps(plan).every(([project]) => project === 'example.test/a'));
+    assert.deepEqual(
+      plan.skipped
+        .filter((entry) => entry.project !== 'example.test/a')
+        .map((entry) => [entry.project, /held/u.test(entry.reason)]),
+      [
+        ['example.test/b', true],
+        ['example.test/c', true],
+      ],
+    );
+    assert.match(
+      plan.skipped.find((entry) => entry.project === 'example.test/c')?.reason ?? '',
+      /go\.work/u,
+    );
+  });
+
+  it('leaves a held requirement out of Consolidate, saying it is held', async () => {
+    const { packages, projects, uri } = await world();
+    const plan = planConsolidate({
+      ids: ['example.test/alpha'],
+      packages: held(packages, { [uri('c')]: 'here' }),
+      projectUris: [uri('c')],
+      projects,
+    });
+
+    assert.deepEqual(plan.steps, []);
+    assertSkipped(plan, [['example.test/c', /^It is held/u]]);
+  });
+
+  it('holds, through the store, a module of the go.work that a held one shares', async () => {
+    const { packages, projects, uri } = await world();
+    const store = await storeHolding((name) => name, 'example.test/alpha', [uri('b')]);
+    const work = { name: 'go.work', uri: 'file:///go.work' };
+    const group = workspaceShareGroup(
+      projects.map((project) =>
+        [uri('b'), uri('c')].includes(project.uri) ? { ...project, workspace: work } : project,
+      ),
+    );
+    const plan = planUpdate({
+      ids: ['example.test/alpha'],
+      packages: store.mark(packages, group),
+      projectUris: [uri('c')],
+      projects,
+    });
+
+    assert.deepEqual(plan.steps, []);
+    assertSkipped(plan, [['example.test/c', /go\.work/u]]);
+  });
+
+  it('lets Install change a held requirement: a chosen version is an explicit choice', async () => {
+    const { projects, uri } = await world();
+    const plan = planInstall({
+      id: 'example.test/alpha',
+      projectUris: [uri('c')],
+      projects,
+      version: 'v1.2.0',
+    });
+
+    assert.deepEqual(steps(plan), [['example.test/c', 'get', 'example.test/alpha', 'v1.2.0']]);
   });
 });

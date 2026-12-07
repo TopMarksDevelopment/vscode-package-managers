@@ -726,6 +726,29 @@ describe('Go PackageManagerApp: changes', () => {
       );
     });
 
+    it('gives a pinned module no tick box, and a held one none either', () => {
+      const heldModule: InstalledPackage = {
+        ...MODULE,
+        installs: MODULE.installs.map((entry) => ({ ...entry, held: 'here' as const })),
+      };
+      const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+      harness.app.handleMessage({ state: ready({ packages: [MODULE, PINNED] }), type: 'state' });
+
+      assert.equal(harness.document.querySelector('[data-key="select:example.test/pin"]'), null);
+      click(harness, '[data-key="select:example.test/alpha"]');
+      click(harness, '[data-key="update-selected"]');
+      assert.deepEqual(posted(harness, 'updatePackages').at(-1), {
+        all: true,
+        ids: ['example.test/alpha'],
+        projectUris: [APP.uri, READY.uri],
+        type: 'updatePackages',
+      });
+
+      harness.app.handleMessage({ state: ready({ packages: [heldModule] }), type: 'state' });
+      assert.equal(harness.document.querySelector('[data-key="select:example.test/alpha"]'), null);
+      assert.equal(enabled(harness, 'update-all')?.disabled, true);
+    });
+
     it('leaves Update all with nothing to move when every update is for a pinned requirement', () => {
       const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
       harness.app.handleMessage({

@@ -64,6 +64,29 @@ describe('discoverProjects', () => {
     assert.equal(projects[1]?.relativePath, 'packages/web/package.json');
   });
 
+  it('names the folder of the lockfile members share, and none for a project without one', async () => {
+    const { projects } = await discoverProjects(
+      workspace({
+        '/repo/mono/package.json': manifest({ name: 'mono' }),
+        '/repo/mono/package-lock.json': '{}',
+        '/repo/mono/packages/a/package.json': manifest({ name: 'a' }),
+        '/repo/mono/packages/b/package.json': manifest({ name: 'b' }),
+        '/repo/solo/package.json': manifest({ name: 'solo' }),
+      }),
+      'npm',
+    );
+
+    assert.deepEqual(
+      projects.map((project) => [project.name, project.lockDirectory]),
+      [
+        ['mono', '/repo/mono'],
+        ['a', '/repo/mono'],
+        ['b', '/repo/mono'],
+        ['solo', undefined],
+      ],
+    );
+  });
+
   it('reads no more than its cap of manifests, and says so when there are more', async () => {
     const files: Record<string, string> = {};
 

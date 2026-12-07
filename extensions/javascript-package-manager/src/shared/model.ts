@@ -28,6 +28,11 @@ export interface ProjectSummary {
   readonly name: string;
   readonly packages: readonly DependencyReference[];
   readonly relativePath: string;
+  /**
+   * The folder of the nearest lockfile above the project, which workspace members share: an install
+   * in one member can move what the lock resolves for another. Absent when there is none.
+   */
+  readonly lockDirectory?: string;
   readonly uri: string;
   /** `engines.vscode` as the manifest writes it, when it has one; it caps `@types/vscode`. */
   readonly vscodeEngine?: string;
@@ -42,6 +47,8 @@ export interface PackageVulnerability {
 }
 
 export interface PackageInstall {
+  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
+  readonly held?: 'here' | 'shared';
   /** The version compared against registry data: the one installed, else the range's lowest version. */
   readonly baseline?: string;
   /** `range` only when the range names one version outright; no other range gives a baseline. */

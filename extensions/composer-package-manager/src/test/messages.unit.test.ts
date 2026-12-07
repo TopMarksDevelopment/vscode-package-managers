@@ -51,6 +51,7 @@ describe('isWebviewToExtensionMessage', () => {
         projectUris: ['file:///app/composer.json', 'file:///lib/composer.json'],
         type: 'consolidatePackages',
       },
+      { held: true, id: 'psr/log', projectUris: ['file:///app/composer.json'], type: 'setHold' },
       {
         address: 'https://repo.acme.test/',
         id: 'acme-private',
@@ -142,6 +143,17 @@ describe('change messages', () => {
     projectUris: PROJECTS,
     type: 'consolidatePackages',
     ...overrides,
+  });
+
+  it('refuses a hold with a held that is not a boolean, a bad name, or extra fields', () => {
+    for (const message of [
+      { held: 'yes', id: 'psr/log', projectUris: PROJECTS, type: 'setHold' },
+      { held: true, id: '--no-plugins', projectUris: PROJECTS, type: 'setHold' },
+      { held: true, id: 'psr/log', projectUris: 'file:///app/composer.json', type: 'setHold' },
+      { extra: 1, held: true, id: 'psr/log', projectUris: PROJECTS, type: 'setHold' },
+    ]) {
+      assert.equal(isWebviewToExtensionMessage(message), false, JSON.stringify(message));
+    }
   });
 
   it('rejects a package name that could be an option, a shell command or another package', () => {

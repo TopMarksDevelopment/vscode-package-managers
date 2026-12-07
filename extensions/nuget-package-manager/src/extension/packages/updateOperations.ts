@@ -55,3 +55,18 @@ export function needsConfirmation(
 ): boolean {
   return operations.length > 1 || plan.changedProjects.length > 1;
 }
+
+/**
+ * What the user is told when a Consolidate or Updates install leaves held projects out while it
+ * changes the rest: each project left, by name, so a project the user ticked again is not dropped
+ * silently. None when nothing was left out.
+ */
+export function heldLeftNote(id: string, left: readonly string[]): string | undefined {
+  if (left.length === 0) {
+    return undefined;
+  }
+
+  return left.length === 1
+    ? `${id} is held in ${left[0] ?? ''}, so that project is left as it is.`
+    : `${id} is held in ${left.join(', ')}, so those projects are left as they are.`;
+}

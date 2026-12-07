@@ -9,6 +9,15 @@ import {
 } from '../../../../src/family/webview/chrome';
 import type { TabDefinition } from '../../../../src/family/webview/chrome';
 import { button, el } from '../../../../src/family/webview/dom';
+import {
+  allHeld,
+  chooseUpdates,
+  renderDetailsHold,
+  renderRowSelect,
+  renderSelectionActions,
+  withHeldBlocked,
+  withHoldControl,
+} from '../../../../src/family/webview/selection';
 import { bindDisclosure, createDisclosureState } from '../../../../src/family/webview/disclosure';
 import {
   renderSourceFilesNote,
@@ -101,6 +110,8 @@ export class PackageManagerApp {
   private search: SearchState | undefined;
   private readonly searchAfterPause = createDebouncer();
   private selection = new Set<string>();
+  /** The packages chosen on Updates; checked against the list each time it is drawn. */
+  private chosenUpdates = new Set<string>();
   private state: PackageManagerState | undefined;
   private readonly tabStrip = createTabStripState();
   private readonly toolbar: HTMLElement;
@@ -354,15 +365,18 @@ export class PackageManagerApp {
 
   private renderPackages(state: PackageManagerState, kind: PackageListKind): HTMLElement {
     const query = this.ui.query.trim().toLowerCase();
-    const packages = state.packages.filter(
-      (entry) =>
-        entry.id.toLowerCase().includes(query) &&
-        this.scopedInstalls(entry).length > 0 &&
-        (kind !== 'updates' ||
-          this.scopedInstalls(entry).some((install) => install.updateVersion)) &&
-        (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
-        (kind !== 'consolidate' || this.isConsolidationCandidate(entry)),
-    );
+    const packages = state.packages
+      .filter(
+        (entry) =>
+          entry.id.toLowerCase().includes(query) &&
+          this.scopedInstalls(entry).length > 0 &&
+          (kind !== 'updates' ||
+            this.scopedInstalls(entry).some((install) => install.updateVersion)) &&
+          (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
+          (kind !== 'consolidate' || this.isConsolidationCandidate(entry)),
+      )
+      // A held install reads as one that cannot be changed, so every list action leaves it.
+      .map((entry) => withHeldBlocked(entry, 'updateBlockedReason'));
     const container = el('div', {});
 
     if (state.projects.length === 0) {
@@ -377,11 +391,35 @@ export class PackageManagerApp {
     }
 
     if (kind === 'updates' && packages.length > 0) {
+      // A package can be chosen when an update would move it; a held one cannot (see holds.ts).
+      const choosable = packages
+        .filter((entry) => this.scopedInstalls(entry).some(updatable))
+        .map((entry) => entry.id);
+      const disabled = !this.writable || !!scope.refused;
       container.append(
-        this.listHeading(formatCount(packages.length, 'update'), 'Update all', 'update-all', () =>
-          this.post(
-            'updatePackages',
-            packages.map((entry) => entry.id),
+        renderListHeading(
+          formatCount(packages.length, 'update'),
+          el(
+            'span',
+            { className: 'heading-actions' },
+            ...renderSelectionActions({
+              choosable,
+              disabled,
+              onSelect: (ids, selected) => this.chooseUpdates(ids, selected),
+              onUpdateSelected: (ids) => this.post('updatePackages', [...ids]),
+              selected: this.chosenUpdates,
+            }),
+            button(
+              'Update all',
+              () =>
+                this.post(
+                  'updatePackages',
+                  packages
+                    .filter((entry) => !allHeld(this.scopedInstalls(entry)))
+                    .map((entry) => entry.id),
+                ),
+              { disabled, key: 'update-all' },
+            ),
           ),
         ),
       );
@@ -432,9 +470,27 @@ export class PackageManagerApp {
         (install) => this.inProjectScope(install),
         this.listActions(),
         this.writable && !scope.refused,
+        kind === 'updates' ? (entry) => this.renderChoice(entry, !!scope.refused) : undefined,
       ),
     );
     return container;
+  }
+
+  /** A row's tick box on Updates, for a package an update would move; none for a held one. */
+  private renderChoice(entry: InstalledPackage, refused: boolean): HTMLElement | undefined {
+    return this.scopedInstalls(entry).some(updatable)
+      ? renderRowSelect(
+          entry.id,
+          this.chosenUpdates.has(entry.id),
+          (checked) => this.chooseUpdates([entry.id], checked),
+          !this.writable || refused,
+        )
+      : undefined;
+  }
+
+  private chooseUpdates(ids: readonly string[], selected: boolean): void {
+    chooseUpdates(this.chosenUpdates, ids, selected);
+    this.render();
   }
 
   private listHeading(text: string, label: string, key: string, onClick: () => void): HTMLElement {
@@ -500,7 +556,17 @@ export class PackageManagerApp {
 
   private renderDetails(state: PackageManagerState, details: DetailsState): HTMLElement {
     const installed = state.packages.find((entry) => entry.id === details.id);
+    const shown = installed ? this.scopedInstalls(installed) : [];
+    const hold = renderDetailsHold(details.id, shown, (message) => this.host.post(message));
 
+    return withHoldControl(this.renderDetailsSection(state, details, installed), hold);
+  }
+
+  private renderDetailsSection(
+    state: PackageManagerState,
+    details: DetailsState,
+    installed: InstalledPackage | undefined,
+  ): HTMLElement {
     return renderDetails(
       {
         advisoriesOpen: this.disclosures.isOpen('advisories'),
@@ -722,4 +788,14 @@ function emptyMessage(kind: PackageListKind, filtered: boolean): string {
       : kind === 'vulnerable'
         ? 'No known vulnerabilities were reported for the declared packages.'
         : 'Every package uses a single version.';
+}
+
+/** An update a bulk change can take: offered, not a peer, and not blocked or held. */
+function updatable(install: PackageInstall): boolean {
+  return (
+    install.updateVersion !== undefined &&
+    install.kind !== 'peer' &&
+    !install.held &&
+    !install.updateBlockedReason
+  );
 }

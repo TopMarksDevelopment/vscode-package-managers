@@ -11,6 +11,7 @@ import type { SourceRowModel } from '../../../../src/family/webview/sourceList';
 import { openFileButton, renderSourceList } from '../../../../src/family/webview/sourceList';
 import type { PackageRow } from '../../../../src/family/webview/packageRow';
 import { renderPackageRow } from '../../../../src/family/webview/packageRow';
+import { allHeld, heldReason } from '../../../../src/family/webview/selection';
 import type {
   InstalledPackage,
   NugetSourceView,
@@ -60,6 +61,7 @@ function renderNugetRow(
   open: () => void,
   actions: Pick<ListActions, 'iconFor'>,
   action?: HTMLElement,
+  select?: HTMLElement,
 ): HTMLElement {
   const { deprecation, iconKey, publisher, uncheckedFeed, ...shared } = row;
   const publisherTitle = publisher?.ownersFrom
@@ -83,7 +85,7 @@ function renderNugetRow(
       : undefined,
   };
 
-  return renderPackageRow(phrased, open, action);
+  return renderPackageRow(phrased, open, action, select);
 }
 
 /** Rows for the installed, updates and consolidate lists, scoped to the chosen projects. */
@@ -93,13 +95,18 @@ export function renderPackageList(
   scope: (install: PackageInstall) => boolean,
   actions: ListActions,
   writable: boolean,
+  /** The row's tick box on Updates, when the package can be chosen. */
+  choice?: (entry: InstalledPackage) => HTMLElement | undefined,
 ): HTMLElement {
   return renderRowList(
     listLabel(kind),
     packages.map((installedPackage) => {
       const { installs, updateVersion } = listedInstalls(installedPackage.installs, kind, scope);
+      const held = allHeld(installs);
       const action = renderUpdateAction(kind, {
-        allBlocked: installs.every((install) => install.reference.updateBlockedReason),
+        allBlocked: installs.every(
+          (install) => install.reference.updateBlockedReason || install.held,
+        ),
         id: installedPackage.id,
         onUpdate: () => actions.updatePackages([installedPackage.id]),
         version: updateVersion,
@@ -114,10 +121,12 @@ export function renderPackageList(
           key: `${kind}:${installedPackage.id}`,
           publisher: installedPackage.publisher,
           target: kind === 'consolidate' ? installedPackage.consolidationVersion : updateVersion,
+          ...(held ? { held, note: heldReason(installs[0]?.held) } : {}),
         },
         () => actions.openPackage(installedPackage.id, kind),
         actions,
         action,
+        choice?.(installedPackage),
       );
     }),
   );

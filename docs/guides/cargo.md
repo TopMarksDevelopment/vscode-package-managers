@@ -44,6 +44,9 @@ version 1.66 or newer (set `topMarksCargoPackageManager.cargoPath` if it is not 
   are shown on the crate in words and are not counted as vulnerabilities. A crate that could not be
   checked (no `Cargo.lock`, a path or git crate, another registry, or an answer OSV could not give
   in full) is named with the reason, never counted as clear.
+- **Choose updates, or hold a package.** Tick rows on **Updates** and use **Update selected**, or
+  **Hold** a package in its details to keep it out of every bulk update and its own **Update**; see
+  [Choosing updates and holding packages](../architecture/package-manager-family.md#choosing-updates-and-holding-packages).
 
 - **Sources** lists crates.io and each registry and source your Cargo configuration declares
   (`[registries.…]` and `[source.…]`, in the workspace and in your own configuration), by name, kind

@@ -8,6 +8,13 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
+import {
+  HoldStore,
+  workspaceShareGroup,
+  type ShareGroup,
+  type ExplicitChange,
+} from '../../../../src/family/extension/holds';
+import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { offerCancel, showReport } from '../../../../src/family/extension/steppedRun';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -120,6 +127,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private checking = false;
   private checksController: AbortController | undefined;
   private readonly dependencies: ProviderDependencies;
+  private readonly holds: ManagerHolds<InstalledPackage>;
   private detailsController: AbortController | undefined;
   private discovered: readonly ProjectSummary[] = [];
   private indexes: IndexBook | undefined;
@@ -162,6 +170,15 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: vscodeUserInteraction,
       ...dependencies,
     };
+    this.holds = new ManagerHolds(new HoldStore(this.dependencies.state, normalizeName), {
+      log: (message) => this.output.appendLine(message),
+      packages: () => this.installedPackages(),
+      projects: () => this.projects,
+      shareGroup: () => this.shareGroup,
+      showError: (message) => this.dependencies.ui.showError(message),
+      showWarning: (message) => this.dependencies.ui.showWarning(message),
+      versionOf: (install) => install.baseline,
+    });
     this.lookUp = new IndexLookups(this.dependencies.http, this.dependencies.pypi);
   }
 
@@ -311,6 +328,8 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query);
+      case 'setHold':
+        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
@@ -481,7 +500,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       return;
     }
 
-    await this.apply(`Installing ${key} ${version}`, plan);
+    await this.apply(`Installing ${key} ${version}`, plan, { id: key, projectUris });
   }
 
   private async uninstall(id: string, projectUris: readonly string[]): Promise<void> {
@@ -525,7 +544,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const plan = planUpdate({
       ids: keys,
       lockOnly,
-      packages: this.installedPackages(),
+      packages: this.holds.changeable(),
       projectUris,
       projects: this.projects,
     });
@@ -547,7 +566,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     const keys = ids.map(normalizeName);
     const plan = planConsolidate({
       ids: keys,
-      packages: this.installedPackages(),
+      packages: this.holds.changeable(),
       projectUris,
       projects: this.projects,
     });
@@ -606,7 +625,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * Runs the plan one step at a time, so two commands never rewrite the same lock, checks each
    * result against what was chosen, tells the user, and then refreshes from what was left on disk.
    */
-  private async apply(title: string, plan: Plan): Promise<void> {
+  private async apply(title: string, plan: Plan, explicit?: ExplicitChange): Promise<void> {
     const { ui } = this.dependencies;
 
     if (this.operationTitles.length > 0) {
@@ -615,6 +634,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const runs = plan.steps.length > 0;
+    const heldMoved = this.holds.watch(explicit);
     const executables: Partial<Record<Tool, string>> = {};
 
     for (const [tool, status] of this.toolStatuses) {
@@ -666,7 +686,22 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     if (runs) {
       await this.refresh();
+      heldMoved();
     }
+  }
+
+  /**
+   * Holds or releases a package in projects the host knows. Only the workspace's own storage changes,
+   * so no trust is needed: a hold only ever narrows what a change may touch.
+   */
+  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
+    await this.holds.set({ held, id, projectUris });
+    await this.postState();
+  }
+
+  /** Members of a uv workspace share its uv.lock, so a hold covers them all. */
+  private get shareGroup(): ShareGroup {
+    return workspaceShareGroup(this.projects);
   }
 
   private installedPackages(): InstalledPackage[] {
@@ -769,7 +804,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       includePrerelease: this.includePrerelease,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.installedPackages(),
+      packages: this.holds.marked(),
       projects: this.projects,
       sources: this.indexes?.sources(this.projects) ?? [],
       status: this.status,

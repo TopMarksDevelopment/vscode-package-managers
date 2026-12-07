@@ -768,6 +768,43 @@ describe('changes from the Python view', () => {
     ]);
   });
 
+  it('sends only the chosen packages with Update selected, and leaves a held one out', () => {
+    const DELTA: InstalledPackage = { ...GAMMA, id: 'delta', name: 'Delta' };
+    const heldGamma: InstalledPackage = {
+      ...GAMMA,
+      installs: GAMMA.installs.map((entry) => ({ ...entry, held: 'here' as const })),
+    };
+    const harness = mount({ projectFilter: '', query: '', tab: 'updates' });
+    harness.app.handleMessage({ state: writable({ packages: [GAMMA, DELTA] }), type: 'state' });
+
+    assert.equal(
+      harness.document.querySelector('[data-key="select:delta"]')?.getAttribute('aria-label'),
+      'Select Delta',
+    );
+    click(harness, '[data-key="select:delta"]');
+    click(harness, '[data-key="update-selected"]');
+    assert.deepEqual(posted(harness, 'updatePackages').at(-1), {
+      ids: ['delta'],
+      lockOnly: true,
+      projectUris: [APP.uri],
+      type: 'updatePackages',
+    });
+
+    harness.app.handleMessage({ state: writable({ packages: [heldGamma, DELTA] }), type: 'state' });
+    assert.equal(harness.document.querySelector('[data-key="select:gamma"]'), null);
+    assert.equal(
+      harness.document.querySelector('[data-key="updates:gamma"] .badge.held')?.textContent,
+      'Held',
+    );
+    click(harness, '[data-key="update-all"]');
+    assert.deepEqual(posted(harness, 'updatePackages').at(-1), {
+      ids: ['delta'],
+      lockOnly: true,
+      projectUris: [APP.uri],
+      type: 'updatePackages',
+    });
+  });
+
   it('offers no Update for a range the update is outside of, or in a file that is never changed', () => {
     const outside: InstalledPackage = {
       id: 'delta',
