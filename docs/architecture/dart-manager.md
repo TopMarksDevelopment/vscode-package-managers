@@ -52,15 +52,15 @@ copies of other packages' pubspecs that pub and Flutter's tooling write. Only fi
 
 The bounds, all in `projects.ts`, `pubspec.ts`, `lock.ts` and `yaml.ts`:
 
-| What                               | Bound                  | Past it                                          |
-| ---------------------------------- | ---------------------- | ------------------------------------------------ |
-| `pubspec.yaml` files               | 1,000 (`MAX_PROJECTS`) | 1,000 are read, and a warning says so            |
-| Entries in one `workspace:` list   | 1,000                  | The first 1,000 are read, and a note says so     |
-| Matching entries against packages  | 100 million characters | **No project is listed**, and a warning says why |
-| Dependencies in one section        | 5,000                  | The first 5,000 are read, and a note says so     |
-| Packages in one lock               | 10,000                 | The first 10,000 are read, and a note says so    |
-| A pubspec or overrides file / lock | 1 MB / 16 MB           | The file is not read; the project says why       |
-| YAML aliases / nesting             | 50 / 100 levels        | The file is not read; the project says why       |
+| What                               | Bound                  | Past it                                                 |
+| ---------------------------------- | ---------------------- | ------------------------------------------------------- |
+| `pubspec.yaml` files               | 1,000 (`MAX_PROJECTS`) | The first 1,000 by path are read, and a warning says so |
+| Entries in one `workspace:` list   | 1,000                  | The first 1,000 are read, and a note says so            |
+| Matching entries against packages  | 100 million characters | **No project is listed**, and a warning says why        |
+| Dependencies in one section        | 5,000                  | The first 5,000 are read, and a note says so            |
+| Packages in one lock               | 10,000                 | The first 10,000 are read, and a note says so           |
+| A pubspec or overrides file / lock | 1 MB / 16 MB           | The file is not read; the project says why              |
+| YAML aliases / nesting             | 50 / 100 levels        | The file is not read; the project says why              |
 
 The matching budget is charged an entry's length times each package folder's length, for every root
 and entry. When it runs out, no project is listed at all, because a membership only half worked out
@@ -308,9 +308,10 @@ has no file writer of its own.
 User-facing limits, with what to do about them, are also in [Known limits](../known-limits.md).
 
 - **Very large workspaces.** Past the matching budget above, no project is listed and a warning says
-  why. Past 1,000 `pubspec.yaml` files, 1,000 are read: whichever VS Code's file search returns, in
-  no set order. A workspace member whose root is not among them shows as a lone project; changes are
-  still offered, and pub finds the real root on disk itself. Open a smaller folder.
+  why. Past 1,000 `pubspec.yaml` files, the first 1,000 by path of those VS Code's file search
+  returns are read; the search picks those in no set order. A workspace member whose root is not
+  among them shows as a lone project; changes are still offered, and pub finds the real root on disk
+  itself. Open a smaller folder.
 - **Only Flutter installed.** A Flutter SDK's `bin/dart` and `flutter` launchers are never started,
   so its Dart cache must exist: run `flutter` once in a terminal. On Windows, a Dart (not Flutter)
   project finds no Dart when only Flutter is installed, because only `dart.exe` is looked for and

@@ -41,8 +41,8 @@ project's dependencies are known only by running Gradle.
 
 A project is a `pom.xml` in a `file:` workspace folder, outside `.git/`, `node_modules/`, `target/`
 and `.mvn/`, and outside the `src/` folder of any folder that holds a `pom.xml` (the POMs under
-`src/it/` or `src/test/resources/` are test inputs). At most 1,000 are read; more are named, not cut
-silently. A project is named by its `artifactId`.
+`src/it/` or `src/test/resources/` are test inputs). At most 1,000 are read, the first by path; more
+are named, not cut silently. A project is named by its `artifactId`.
 
 - **Reactors.** A module that does not exist is named on the aggregator. A module whose path is
   absolute or leaves the workspace folder, once links are resolved, is named and never read.

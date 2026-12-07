@@ -57,7 +57,8 @@ There are two kinds of project:
 Neither is looked for in `.git`, `node_modules`, `.venv`, `venv`, `.tox`, `.nox`, `__pypackages__`,
 `site-packages`, `dist`, `build` or `.eggs`, nor in **any folder that holds a `pyvenv.cfg`**, which
 is an environment whatever it is called. At most 1,000 `pyproject.toml` and requirements files are
-read, and only files on this disk (`file:` workspace folders).
+read, the two kinds together and the first by path (the family's `projectCap.ts` says why), and only
+files on this disk (`file:` workspace folders).
 
 **A uv workspace** is a `pyproject.toml` with `[tool.uv.workspace]`. Its members are the folders its
 `members` patterns name, less those its `exclude` names, and the root is a member too; they share

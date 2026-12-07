@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 
 import { readTextUpTo } from '../../../../src/family/extension/fileText';
+import { PROJECT_SEARCH_LIMIT } from '../../../../src/family/extension/projectCap';
 import { findWorkspaceFiles } from '../../../../src/family/extension/workspaceSearch';
 import type { WorkspaceFiles } from './projects';
-import { MAX_MANIFESTS } from './projects';
 
 /** Build output and vendored sources are skipped up front: each holds Cargo.toml files of crates. */
 const EXCLUDED = ['target', 'vendor'];
@@ -15,10 +15,9 @@ export const vscodeWorkspaceFiles: WorkspaceFiles = {
   // Only a file on disk: a workspace folder of another scheme, which a committed `.code-workspace`
   // can list, still has an `fsPath`, and its files would be taken for local ones.
   async findManifests() {
-    // One more than is read, so a repository with too many is noticed rather than cut silently.
     const uris = await findWorkspaceFiles('**/Cargo.toml', {
       excludedFolders: EXCLUDED,
-      maxResults: MAX_MANIFESTS + 1,
+      maxResults: PROJECT_SEARCH_LIMIT,
     });
     return uris.filter((uri) => uri.scheme === 'file').map((uri) => uri.toString());
   },

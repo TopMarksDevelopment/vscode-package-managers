@@ -5,6 +5,7 @@ import type {
   ProjectSummary,
   VersionOrigin,
 } from '../shared/model';
+import { capProjects, PROJECT_SEARCH_LIMIT } from '../../../../src/family/extension/projectCap';
 import type { RepositoryPoms } from './repositoryPoms';
 import type { WorkspaceFiles } from './files';
 import { relativeSegments } from './files';
@@ -26,9 +27,6 @@ import { RemotePoms, WorkspacePomResolver } from './pomResolver';
 import type { PomProfile } from './pomXml';
 import { MAX_POM_CHARACTERS, readPom } from './pomXml';
 import type { MavenSettings } from './userSettings';
-
-/** At most this many POMs are read, as the Go manager reads at most 1,000 `go.mod` files. */
-export const MAX_PROJECTS = 1_000;
 
 export interface DiscoveryOptions {
   readonly central: RepositoryPoms;
@@ -59,18 +57,14 @@ export async function discoverProjects(
   files: WorkspaceFiles,
   options: DiscoveryOptions,
 ): Promise<Discovery> {
-  const all = await files.findPoms(MAX_PROJECTS + 1);
+  const all = await files.findPoms(PROJECT_SEARCH_LIMIT);
   const projectFolders = new Set(all.map(folderOf));
-  const found = all.filter((location) => !isUnderSourceFolder(location, projectFolders));
-  const warnings =
-    found.length > MAX_PROJECTS
-      ? [
-          `More than ${MAX_PROJECTS} pom.xml files were found; only the first ${MAX_PROJECTS} are read.`,
-        ]
-      : [];
-  const locations = found
-    .slice(0, MAX_PROJECTS)
-    .sort((left, right) => files.displayPath(left).localeCompare(files.displayPath(right)));
+  const capped = capProjects(
+    all.filter((location) => !isUnderSourceFolder(location, projectFolders)),
+    { kind: 'pom.xml files', pathOf: (location) => files.displayPath(location) },
+  );
+  const warnings = capped.warning === undefined ? [] : [capped.warning];
+  const locations = capped.read;
   const workspace = new Map<string, WorkspacePom>();
   const texts = new Map<string, string>();
 

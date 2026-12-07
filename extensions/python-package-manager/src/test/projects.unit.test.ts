@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { MAX_PROJECTS } from '../../../../src/family/extension/projectCap';
 import { assertNoLeak, leakPattern } from '../../../../src/family/test/support/secrets';
 import type { ProjectSummary } from '../shared/model';
 import { SOURCE_UNREAD, UV_INDEX_UNREAD } from '../extension/changeGuards';
@@ -467,17 +468,43 @@ describe('discovery of a hostile workspace', () => {
     assert.equal(projects[0]?.canCreateLock, undefined);
   });
 
-  it('reads only so many projects, and says so', async () => {
-    const files: Record<string, string> = {};
+  describe('in a very large workspace', () => {
+    // pyproject.toml files and requirements files in turn: both kinds share the one cap.
+    const workspace = (count: number): Record<string, string> =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => {
+          const id = String(index).padStart(4, '0');
+          return index % 2 === 0
+            ? [`p${id}/pyproject.toml`, `[project]\nname = "p${id}"\nversion = "1"\n`]
+            : [`p${id}/requirements.txt`, 'a==1\n'];
+        }),
+      );
 
-    for (let index = 0; index < 1005; index += 1) {
-      files[`p${String(index).padStart(4, '0')}/requirements.txt`] = 'a==1\n';
-    }
+    it('reads no more than its cap of files of both kinds, the first by path, and says so', async () => {
+      const { projects, warnings } = await discoverProjects(
+        memoryFiles(workspace(MAX_PROJECTS + 1)),
+        TRUSTED,
+      );
+      const read = new Set(projects.map((project) => project.relativePath));
 
-    const { projects, warnings } = await discoverProjects(memoryFiles(files), TRUSTED);
+      assert.equal(projects.length, MAX_PROJECTS);
+      assert.ok(read.has('p0000/pyproject.toml'));
+      assert.ok(read.has(`p${String(MAX_PROJECTS - 1).padStart(4, '0')}/requirements.txt`));
+      assert.equal(read.has(`p${String(MAX_PROJECTS)}/pyproject.toml`), false);
+      assert.deepEqual(warnings, [
+        'The workspace has more than 1000 pyproject.toml and requirements files; only the first 1000 are read.',
+      ]);
+    });
 
-    assert.equal(projects.length, 1000);
-    assert.match(warnings[0] ?? '', /only the first 1000 are read/u);
+    it('says nothing about the cap when the workspace is within it', async () => {
+      const { projects, warnings } = await discoverProjects(
+        memoryFiles(workspace(MAX_PROJECTS)),
+        TRUSTED,
+      );
+
+      assert.equal(projects.length, MAX_PROJECTS);
+      assert.deepEqual(warnings, []);
+    });
   });
 
   it('puts no address, user name or password of a workspace file into what it returns', async () => {
