@@ -1,3 +1,4 @@
+import { namesInBrief } from '../../../../../src/family/text';
 import type { InstalledPackage } from '../../shared/model';
 import type { OperationPlan, PackageOperation } from './packageOperations';
 
@@ -68,5 +69,5 @@ export function heldLeftNote(id: string, left: readonly string[]): string | unde
 
   return left.length === 1
     ? `${id} is held in ${left[0] ?? ''}, so that project is left as it is.`
-    : `${id} is held in ${left.join(', ')}, so those projects are left as they are.`;
+    : `${id} is held in ${namesInBrief(left)}, so those projects are left as they are.`;
 }

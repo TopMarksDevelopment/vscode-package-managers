@@ -3,7 +3,7 @@ import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { runSteps, withStoppedNotice } from '../../../../src/family/extension/steppedRun';
 import type { Report, SteppedRun } from '../../../../src/family/extension/steppedRun';
 import { filterToolOutput } from '../../../../src/family/extension/toolOutput';
-import { formatCount } from '../../../../src/family/text';
+import { namesInBrief } from '../../../../src/family/text';
 import { installBlockReason, removeBlockReason } from './changeGuards';
 import type { PlannedStep, SkippedChange } from './changePlan';
 import type { Plan } from './changePlan';
@@ -325,11 +325,7 @@ export function reportRun(
 }
 
 function listed(changes: readonly string[]): string {
-  const shown = changes.slice(0, LISTED_CHANGES).join('; ');
-
-  return changes.length > LISTED_CHANGES
-    ? `${shown}; and ${formatCount(changes.length - LISTED_CHANGES, 'more')}`
-    : shown;
+  return namesInBrief(changes, '; ', LISTED_CHANGES);
 }
 
 function reportOutcomes(

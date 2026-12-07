@@ -35,7 +35,7 @@ import type {
   SearchResultItem,
 } from '../shared/model';
 import { isValidLookupPath, isValidVersion } from '../shared/names';
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import type { AuditResult } from '../../../../src/family/extension/auditResults';
 import {
   planConsolidate,
@@ -516,7 +516,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     const projects = (await this.discover()).projects;
     const plan = planCreateLock({ projects, projectUris });
-    const names = plan.steps.map((step) => step.project.name).join(', ');
+    const names = namesInBrief(plan.steps.map((step) => step.project.name));
 
     if (
       plan.steps.length > 0 &&
@@ -540,7 +540,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     }
 
     const plan = planUninstall({ id, projectUris, projects: this.projects });
-    const where = plan.steps.map((step) => step.project.name).join(', ');
+    const where = namesInBrief(plan.steps.map((step) => step.project.name));
 
     if (
       plan.steps.length > 0 &&

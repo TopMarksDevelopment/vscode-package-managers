@@ -167,4 +167,13 @@ describe('heldLeftNote', () => {
       'Serilog is held in App, Worker, so those projects are left as they are.',
     );
   });
+
+  it('names the first few of many held projects and counts the rest', () => {
+    const projects = Array.from({ length: 12 }, (_, index) => `Project${String(index + 1)}`);
+
+    assert.equal(
+      heldLeftNote('Serilog', projects),
+      'Serilog is held in Project1, Project2, Project3, Project4, Project5 and 7 more, so those projects are left as they are.',
+    );
+  });
 });

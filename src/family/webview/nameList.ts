@@ -1,4 +1,5 @@
 import type { NoticeKind } from './chrome';
+import { NAMES_SHOWN, namesInBrief } from '../text';
 import { el } from './dom';
 
 /*
@@ -11,23 +12,7 @@ import { el } from './dom';
  * lists are open is kept here, by key, and the summary carries that key so focus comes back to it.
  */
 
-/** How many names a sentence shows before the rest go behind "Show all". */
-export const NAMES_SHOWN = 5;
-
 const openLists = new Set<string>();
-
-/** The names for a sentence: all of them when there are few, else the first and how many more. */
-export function namesInBrief(
-  names: readonly string[],
-  separator = ', ',
-  shown = NAMES_SHOWN,
-): string {
-  if (names.length <= shown) {
-    return names.join(separator);
-  }
-
-  return `${names.slice(0, shown).join(separator)} and ${String(names.length - shown)} more`;
-}
 
 /** A sentence that names things, and what its "Show all" list says. */
 export interface NamedText {

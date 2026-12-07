@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, open, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { namesInBrief } from '../text';
 import { readBytesUpTo } from './fileText';
 import { isSymbolicLink } from './symbolicLink';
 import { isInsideWorkspaceFolder } from './workspaceFolder';
@@ -183,7 +184,7 @@ export class FileTransaction {
     }
 
     if (failures.length > 0) {
-      throw new Error(`${failures.join(', ')} could not be put back as it was.`);
+      throw new Error(`${namesInBrief(failures)} could not be put back as it was.`);
     }
   }
 }

@@ -38,7 +38,7 @@ import type {
   Tool,
 } from '../shared/model';
 import { isValidPackageName, normalizeName } from '../shared/names';
-import { formatCount } from '../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../src/family/text';
 import { withToolStatus } from './changeGuards';
 import {
   planConsolidate,
@@ -515,7 +515,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       projectUris,
       projects: this.projects,
     });
-    const where = [...new Set(plan.steps.map((step) => step.project.name))].join(', ');
+    const where = namesInBrief([...new Set(plan.steps.map((step) => step.project.name))]);
 
     if (
       plan.steps.length > 0 &&
@@ -605,7 +605,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
     const projects = this.withTools((await this.discover()).projects);
     const plan = planCreateLock({ projects, projectUris });
-    const names = plan.steps.map((step) => step.project.name).join(', ');
+    const names = namesInBrief(plan.steps.map((step) => step.project.name));
 
     if (
       plan.steps.length > 0 &&

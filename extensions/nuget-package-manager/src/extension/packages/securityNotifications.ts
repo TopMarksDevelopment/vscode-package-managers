@@ -3,7 +3,7 @@ import type {
   PackageVulnerability,
   VulnerabilitySeverity,
 } from '../../shared/model';
-import { formatCount } from '../../../../../src/family/text';
+import { formatCount, namesInBrief } from '../../../../../src/family/text';
 import { countAdvisories } from '../../shared/vulnerabilities';
 import { SEVERITY_ORDER } from '../feeds/feedData';
 import type { KeyValueState } from './announcements';
@@ -198,7 +198,11 @@ export function vulnerabilityMessage(
   const summary =
     vulnerable.length === 1 && only
       ? `${only.id} ${only.version} has ${formatCount(only.advisories, 'known vulnerability', 'known vulnerabilities')} (most severe: ${severityWord(worst)}).`
-      : `${String(vulnerable.length)} installed package versions have known vulnerabilities (most severe: ${severityWord(worst)}): ${listNames(vulnerable.map((entry) => entry.id))}.`;
+      : `${String(vulnerable.length)} installed package versions have known vulnerabilities (most severe: ${severityWord(worst)}): ${namesInBrief(
+          vulnerable.map((entry) => entry.id),
+          ', ',
+          LISTED_NAMES,
+        )}.`;
   const gap =
     unchecked.length > 0
       ? ` ${formatCount(unchecked.length, 'package')} from local folders could not be checked.`
@@ -208,7 +212,11 @@ export function vulnerabilityMessage(
 }
 
 export function reminderMessage(unchecked: readonly UncheckedPackage[]): string {
-  const feeds = listNames([...new Set(unchecked.map((entry) => entry.feedName))]);
+  const feeds = namesInBrief(
+    [...new Set(unchecked.map((entry) => entry.feedName))],
+    ', ',
+    LISTED_NAMES,
+  );
   return `${formatCount(unchecked.length, 'installed package comes', 'installed packages come')} from local package folders (${feeds}), which report no vulnerability data. Check their dependencies for known vulnerabilities yourself.`;
 }
 
@@ -224,11 +232,4 @@ function vulnerabilityKey(entry: VulnerablePackage): string {
 
 function severityWord(severity: VulnerabilitySeverity): string {
   return severity === 'unknown' ? 'unrated' : severity;
-}
-
-function listNames(names: readonly string[]): string {
-  const shown = names.slice(0, LISTED_NAMES).join(', ');
-  return names.length > LISTED_NAMES
-    ? `${shown} and ${String(names.length - LISTED_NAMES)} more`
-    : shown;
 }

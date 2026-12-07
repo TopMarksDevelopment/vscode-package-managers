@@ -7,6 +7,7 @@ import {
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { Report } from '../../../../src/family/extension/steppedRun';
 import { runSteps, withStoppedNotice } from '../../../../src/family/extension/steppedRun';
+import { namesInBrief } from '../../../../src/family/text';
 import type { PackageInstall } from '../shared/model';
 import type { Expectation, Plan, PlannedStep } from './changePlan';
 import { applyPomEdits } from './pomEdit';
@@ -168,7 +169,7 @@ async function putBack(transaction: FileTransaction, written: readonly string[])
   try {
     await transaction.restore();
     return written.length > 0
-      ? `Every file the change had written (${written.join(', ')}) was put back as it was.`
+      ? `Every file the change had written (${namesInBrief(written)}) was put back as it was.`
       : 'Nothing was written.';
   } catch (error) {
     return toErrorMessage(error);

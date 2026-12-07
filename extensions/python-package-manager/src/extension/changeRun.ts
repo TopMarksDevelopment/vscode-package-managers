@@ -2,7 +2,7 @@ import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import { runSteps, withStoppedNotice } from '../../../../src/family/extension/steppedRun';
 import type { Report, SteppedRun } from '../../../../src/family/extension/steppedRun';
 import { filterToolOutput } from '../../../../src/family/extension/toolOutput';
-import { formatCount } from '../../../../src/family/text';
+import { namesInBrief } from '../../../../src/family/text';
 import type { DependencyReference, ProjectSummary, Tool } from '../shared/model';
 import { sameSection } from '../shared/names';
 import type { Expectation, Plan, PlannedStep, SkippedChange } from './changePlan';
@@ -507,11 +507,7 @@ export function reportRun(
 }
 
 function listed(changes: readonly string[]): string {
-  const shown = changes.slice(0, LISTED_CHANGES).join('; ');
-
-  return changes.length > LISTED_CHANGES
-    ? `${shown}; and ${formatCount(changes.length - LISTED_CHANGES, 'more')}`
-    : shown;
+  return namesInBrief(changes, '; ', LISTED_CHANGES);
 }
 
 function reportOutcomes(
@@ -527,12 +523,12 @@ function reportOutcomes(
   );
 
   if (failed.length > 0) {
-    const where = failed
-      .map(
+    const where = namesInBrief(
+      failed.map(
         ({ failure, outcome }) =>
           `${outcome.step.project.name} (exit code ${String(failure.code)})`,
-      )
-      .join(', ');
+      ),
+    );
     const said = failed[0]?.failure.summary;
     const changed = failed.flatMap(({ outcome }) => outcome.differences);
 

@@ -1,3 +1,4 @@
+import { namesInBrief } from '../text';
 import type { AuditResult } from './auditResults';
 import { auditKey } from './auditResults';
 import { ConcurrencyLimiter, isAbortError } from './concurrency';
@@ -91,7 +92,7 @@ async function auditBatch(
       });
 
       if (unreadable.length > 0) {
-        record(query, { message: `Could not read ${unreadable.join(', ')}.`, status: 'failed' });
+        record(query, { message: `Could not read ${namesInBrief(unreadable)}.`, status: 'failed' });
         return;
       }
 
