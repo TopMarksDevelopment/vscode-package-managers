@@ -15,7 +15,6 @@ import {
 } from '../../../../src/family/webview/packageList';
 import type { PackageRow } from '../../../../src/family/webview/packageRow';
 import { renderPackageRow } from '../../../../src/family/webview/packageRow';
-import { allHeld } from '../../../../src/family/webview/selection';
 import type {
   InstalledPackage,
   OriginKind,
@@ -128,7 +127,6 @@ export function renderInstalledList(
       const origins = distinct(installs.map((install) => ORIGIN_WORDS[install.origin.kind]));
       const row: PackageRow = {
         description: entry.groupId,
-        held: allHeld(installs),
         id: entry.artifactId,
         key: `${kind}:${entry.id}`,
         placeholder: placeholderOf(entry.artifactId),

@@ -291,13 +291,6 @@ describe('ModelBuilder: the reactor Maven ran', () => {
     assert.deepEqual(gamma?.bom, {
       coordinates: 'org.example.remote:example-bom:3.1',
       importedAt: { line: 39, source: { kind: 'workspace', location: '/ws/pom.xml' } },
-      // The import's own version names a workspace property: changing it moves the whole BOM.
-      properties: [
-        {
-          name: 'bom.version',
-          place: { line: 25, source: { kind: 'workspace', location: '/ws/pom.xml' } },
-        },
-      ],
     });
     // The BOM's own context: its parent's property, not the root's of the same name (seen).
     assert.equal(gamma?.value, '9.9.9-from-bom-parent');

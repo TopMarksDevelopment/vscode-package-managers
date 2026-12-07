@@ -19,11 +19,8 @@ import {
 import { button, el } from '../../../../src/family/webview/dom';
 import {
   chooseUpdates,
-  renderDetailsHold,
   renderRowSelect,
   renderSelectionActions,
-  withHeldBlocked,
-  withHoldControl,
 } from '../../../../src/family/webview/selection';
 import { applyDetailsAnswer, applySearchAnswer } from '../../../../src/family/webview/requests';
 import type {
@@ -377,14 +374,13 @@ export class PackageManagerApp {
     const change = this.change;
     const reason = titleReason(change) ?? change.reason;
     const scoped = installed ? this.scopedInstalls(installed) : [];
-    const hold = renderDetailsHold(details.id, scoped, (message) => this.host.post(message));
     const version =
       this.version ??
       scoped.find((install) => install.updateVersion)?.updateVersion ??
       details.data?.release ??
       details.data?.versions[0]?.version;
 
-    const section = renderDetails(
+    return renderDetails(
       {
         advisoriesOpen: this.disclosures.isOpen('advisories'),
         artifactId,
@@ -427,8 +423,6 @@ export class PackageManagerApp {
         },
       },
     );
-
-    return withHoldControl(section, hold);
   }
 
   private renderList(state: PackageManagerState, kind: ListKind): HTMLElement {
@@ -441,17 +435,14 @@ export class PackageManagerApp {
 
     container.append(...this.renderProjectProblems(state));
     const query = this.ui.query.trim().toLowerCase();
-    const packages = state.packages
-      .filter(
-        (entry) =>
-          entry.id.toLowerCase().includes(query) &&
-          this.scopedInstalls(entry).length > 0 &&
-          (kind !== 'updates' || this.hasUpdate(entry)) &&
-          (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
-          (kind !== 'consolidate' || this.needsConsolidating(entry)),
-      )
-      // A held install reads as one that cannot be changed, so every list action leaves it.
-      .map((entry) => withHeldBlocked(entry, 'changeBlockedReason'));
+    const packages = state.packages.filter(
+      (entry) =>
+        entry.id.toLowerCase().includes(query) &&
+        this.scopedInstalls(entry).length > 0 &&
+        (kind !== 'updates' || this.hasUpdate(entry)) &&
+        (kind !== 'vulnerable' || this.isVulnerable(entry)) &&
+        (kind !== 'consolidate' || this.needsConsolidating(entry)),
+    );
     const unchecked = this.uncheckedArtifacts(state, kind);
 
     // Above the list and its empty state alike, so no tab reads as covering transitive dependencies.
@@ -519,7 +510,7 @@ export class PackageManagerApp {
     return container;
   }
 
-  /** A row's tick box on Updates, for an artifact Update all would move; none for a held one. */
+  /** A row's tick box on Updates, for an artifact Update all would move. */
   private renderChoice(entry: InstalledPackage): HTMLElement | undefined {
     const movable = this.scopedInstalls(entry).some(
       (install) => install.updateVersion && !install.changeBlockedReason,

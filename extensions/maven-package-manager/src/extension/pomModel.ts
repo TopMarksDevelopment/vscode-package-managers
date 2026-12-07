@@ -51,15 +51,8 @@ export interface UsedProperty {
 }
 
 export interface VersionSetting {
-  /**
-   * The BOM an imported entry came from, the import that brought it in, and the properties the
-   * import's own `<version>` names: changing one of those moves everything the BOM manages.
-   */
-  readonly bom?: {
-    readonly coordinates: string;
-    readonly importedAt: Place;
-    readonly properties?: readonly UsedProperty[];
-  };
+  /** The BOM an imported entry came from, and the import that brought it in. */
+  readonly bom?: { readonly coordinates: string; readonly importedAt: Place };
   /** The `<version>` element the version was taken from. */
   readonly entry: Place;
   /** Why the version could not be worked out, phrased; absent when `value` is set. */
@@ -106,21 +99,11 @@ export type EffectiveModel =
       readonly artifactId?: string;
       readonly dependencies: readonly EffectiveDependency[];
       readonly groupId?: string;
-      /**
-       * Every workspace POM the model was read from: its lineage, each workspace BOM it imports,
-       * and theirs in turn. What an edit to any other POM in the workspace does to it can be seen.
-       */
-      readonly consulted: readonly string[];
       readonly kind: 'built';
       readonly lineage: readonly PomSource[];
       readonly managed: ReadonlyMap<string, ManagedEntry>;
       /** What bears on reading the model: a parent or BOM that could not be read, phrased. */
       readonly notes: readonly string[];
-      /**
-       * Each parent or BOM the model needed and could not read (not there, a failure, offline, the
-       * cap, a check that asks no repository), with why. What one would have set is not known.
-       */
-      readonly unreadable: readonly string[];
       readonly version?: string;
     }
   | { readonly kind: 'refused'; readonly reason: string };
@@ -188,10 +171,6 @@ export class ModelBuilder {
     const missingParent = lineage.missingParent;
     const managed = new Map<string, ManagedEntry>();
     const importsToRead: { readonly dependency: PomDependency; readonly place: Place }[] = [];
-    const consulted = new Set(
-      poms.flatMap((pom) => (pom.source.kind === 'workspace' ? [pom.source.location] : [])),
-    );
-    const unreadable = new Set(missingParent === undefined ? [] : [missingParent]);
 
     // Inheritance merges management by key as written, the project's first (and, within one POM,
     // the first entry of a key, seen); interpolation follows, in the project's own context (seen).
@@ -240,18 +219,9 @@ export class ModelBuilder {
     for (const { dependency, place } of importsToRead) {
       const imported = await this.importBom(dependency, place, expand, imports, commandLine);
 
-      for (const location of imported.consulted) {
-        consulted.add(location);
-      }
-
       if (imported.kind === 'refused') {
         notes.push(imported.reason);
-        unreadable.add(imported.reason);
         continue;
-      }
-
-      for (const reason of imported.unreadable) {
-        unreadable.add(reason);
       }
 
       for (const [key, entry] of imported.managed) {
@@ -279,13 +249,11 @@ export class ModelBuilder {
     const version = start.document.version ?? start.document.parent?.version;
 
     return {
-      consulted: [...consulted],
       dependencies,
       kind: 'built',
       lineage: poms.map((pom) => pom.source),
       managed,
       notes,
-      unreadable: [...unreadable],
       ...(artifactId === undefined ? {} : { artifactId }),
       ...(groupId === undefined ? {} : { groupId: expand(groupId).text }),
       ...(version === undefined ? {} : { version: expand(version).text }),
@@ -352,17 +320,8 @@ export class ModelBuilder {
     imports: readonly string[],
     commandLine: CommandLine | undefined,
   ): Promise<
-    | {
-        readonly consulted: readonly string[];
-        readonly kind: 'refused';
-        readonly reason: string;
-      }
-    | {
-        readonly consulted: readonly string[];
-        readonly kind: 'read';
-        readonly managed: ReadonlyMap<string, ManagedEntry>;
-        readonly unreadable: readonly string[];
-      }
+    | { readonly kind: 'refused'; readonly reason: string }
+    | { readonly kind: 'read'; readonly managed: ReadonlyMap<string, ManagedEntry> }
   > {
     const groupId = expand(dependency.groupId ?? '');
     const artifactId = expand(dependency.artifactId ?? '');
@@ -371,7 +330,6 @@ export class ModelBuilder {
 
     if (!groupId.resolved || !artifactId.resolved || !version.resolved || !dependency.version) {
       return {
-        consulted: [],
         kind: 'refused',
         reason: `The BOM ${named} is not read: its coordinates could not be worked out (${version.text || 'no version'}).`,
       };
@@ -381,7 +339,6 @@ export class ModelBuilder {
 
     if (imports.includes(coordinates)) {
       return {
-        consulted: [],
         kind: 'refused',
         reason: `The BOM ${coordinates} imports itself through ${imports.join(' → ')}, so it is read once.`,
       };
@@ -389,7 +346,6 @@ export class ModelBuilder {
 
     if (imports.length >= MAX_IMPORT_DEPTH) {
       return {
-        consulted: [],
         kind: 'refused',
         reason: `The BOM ${coordinates} is more than ${MAX_IMPORT_DEPTH} imports deep, more than are read.`,
       };
@@ -399,7 +355,6 @@ export class ModelBuilder {
 
     if ('reason' in found) {
       return {
-        consulted: [],
         kind: 'refused',
         reason: `The BOM ${coordinates} could not be read: ${found.reason}`,
       };
@@ -417,11 +372,9 @@ export class ModelBuilder {
     }
 
     const built = await model;
-    const here = found.pom.source.kind === 'workspace' ? [found.pom.source.location] : [];
 
     if (built.kind === 'refused') {
       return {
-        consulted: here,
         kind: 'refused',
         reason: `The BOM ${coordinates} could not be read: ${built.reason}`,
       };
@@ -435,22 +388,13 @@ export class ModelBuilder {
         entry.version && !entry.version.bom
           ? {
               ...entry,
-              version: {
-                ...entry.version,
-                bom: { coordinates, importedAt: place, properties: version.used.map(usedProperty) },
-                via: 'bom',
-              },
+              version: { ...entry.version, bom: { coordinates, importedAt: place }, via: 'bom' },
             }
           : entry,
       );
     }
 
-    return {
-      consulted: [...here, ...built.consulted],
-      kind: 'read',
-      managed: entries,
-      unreadable: built.unreadable,
-    };
+    return { kind: 'read', managed: entries };
   }
 }
 

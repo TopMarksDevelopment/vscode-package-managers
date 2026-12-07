@@ -25,8 +25,8 @@ export interface ManagerHoldsHost<Package extends HostPackage> {
   /** The finer form, per install (see `ShareKey`); used instead of `shareGroup` when given. */
   readonly shareKey?: () => ShareKey<InstallOf<Package>>;
   /**
-   * For a manager that works out sharing itself (Maven, by reading the workspace again with a
-   * change made): whether a change to this install would move a held one. Marked `shared` when so.
+   * For a manager that works out sharing itself (by reading its files again with a change made,
+   * say): whether a change to this install would move a held one. Marked `shared` when so.
    */
   readonly sharedBy?: (id: string, install: InstallOf<Package>) => boolean;
   /**

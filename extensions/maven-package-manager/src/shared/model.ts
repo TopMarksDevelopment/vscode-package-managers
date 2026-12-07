@@ -51,8 +51,6 @@ export interface PackageVulnerability {
 }
 
 export interface PackageInstall {
-  /** Held by the user, here or through a project sharing its lock (see `holds.ts`); bulk changes skip it. */
-  readonly held?: 'here' | 'shared';
   /**
    * Why this declaration's version is not changed here (a BOM, a parent outside the workspace, a
    * property used where the editor cannot see), phrased; absent when it can be.

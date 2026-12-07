@@ -6,9 +6,6 @@ import { relativeSegments } from './files';
 import type { LoadedPom, ParentLookup, PomResolver } from './pomModel';
 import { MAX_POM_CHARACTERS, readPom } from './pomXml';
 
-/** Why a POM read from kept answers alone is missing: it was never asked for. */
-export const KEPT_ONLY_MISS = 'It was not read before, and this check asks no repository.';
-
 /** At most this many POMs fetched from the repositories in one refresh. */
 export const MAX_REMOTE_POMS = 200;
 
@@ -23,17 +20,10 @@ export class RemotePoms {
     string,
     Promise<{ readonly pom: LoadedPom } | { readonly reason: string }>
   >();
-  /** POMs asked for since the phase began: a refresh, or one read of a hold check. */
-  private asked = 0;
 
   public constructor(
     private readonly central: RepositoryPoms,
     private readonly blocked: string | undefined,
-    /**
-     * Answer only from what was read before, asking no repository: for working out in the
-     * background what holds share, which must not send requests of its own.
-     */
-    private readonly keptOnly = false,
   ) {}
 
   public get(
@@ -49,26 +39,9 @@ export class RemotePoms {
       return kept;
     }
 
-    this.asked += 1;
-    const answer = this.fetch(
-      groupId,
-      artifactId,
-      version,
-      coordinates,
-      declaresRepositories,
-      this.asked,
-    );
+    const answer = this.fetch(groupId, artifactId, version, coordinates, declaresRepositories);
     this.read.set(coordinates, answer);
     return answer;
-  }
-
-  /**
-   * Starts a phase of its own for the cap: a hold check reads the workspace many times with one set
-   * of answers, and each read may ask for as many POMs as one refresh. Answers already read are
-   * kept, so they are not asked for again.
-   */
-  public phase(): void {
-    this.asked = 0;
   }
 
   private async fetch(
@@ -77,7 +50,6 @@ export class RemotePoms {
     version: string,
     coordinates: string,
     declaresRepositories: boolean,
-    asked: number,
   ): Promise<{ readonly pom: LoadedPom } | { readonly reason: string }> {
     if (this.blocked) {
       return { reason: this.blocked };
@@ -94,19 +66,13 @@ export class RemotePoms {
     const where = routeWords(this.central.files.route);
 
     // Counted before asking, so a repository cannot make one refresh ask without end.
-    if (asked > MAX_REMOTE_POMS) {
+    if (this.read.size > MAX_REMOTE_POMS) {
       return {
         reason: `More than ${MAX_REMOTE_POMS} POMs would be fetched from ${where} in one refresh, more than are.`,
       };
     }
 
-    const answer = this.keptOnly
-      ? await this.central.kept(groupId, artifactId, version)
-      : await this.central.pom(groupId, artifactId, version);
-
-    if (answer === undefined) {
-      return { reason: KEPT_ONLY_MISS };
-    }
+    const answer = await this.central.pom(groupId, artifactId, version);
 
     if (answer.kind === 'notFound') {
       return {

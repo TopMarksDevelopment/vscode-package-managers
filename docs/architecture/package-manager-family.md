@@ -470,9 +470,10 @@ only way to end with some steps done and others not, and the warning says so.
 ## Choosing updates and holding packages
 
 Every manager's **Updates** tab has a tick box on each row, **Select all** and **Update selected
-(N)** beside **Update all**, and every package's details can **Hold** it. The shared parts are
-`src/family/webview/selection.ts` and `src/family/extension/holds.ts`; each manager decides which
-rows can be chosen (those its own Update all would move) and what an update sends.
+(N)** beside **Update all**, and every package's details can **Hold** it (every manager's but
+Maven's, whose holds come in a follow-up). The shared parts are `src/family/webview/selection.ts`
+and `src/family/extension/holds.ts`; each manager decides which rows can be chosen (those its own
+Update all would move) and what an update sends.
 
 - **Update selected is Update all for the chosen rows.** It sends the same message, with the same
   rules (only the lock, only within a constraint, not a pin), for fewer packages. Which rows are
@@ -483,15 +484,15 @@ rows can be chosen (those its own Update all would move) and what an update send
   file in the repository and is not shared with a team. A package is matched by the manager's own
   canonical name (NuGet and Composer lower-case, Python normalises, crates.io treats `-` and `_` as
   one), so writing it differently does not slip a hold.
-- **The host owns holds** (`ManagerHolds` in `hostHolds.ts`, over `holds.ts`): every manager's
-  `setHold`, the marks the view shows, the packages a bulk change plans from, and the check after a
-  run go through it. A new hold is accepted only for a project of the latest discovery and a package
-  the host lists there; a release always is. The stored list is read as untrusted: each entry is
-  checked, its name put in canonical form again, and one the manager's rule refuses is dropped;
-  every comparison goes through that one guarded step, so a name the rule refuses is never held and
-  never throws. At most 1,000 holds are kept; when that is full, holds on a project or package no
-  longer listed make room before a new hold is refused. Until then a hold outlives its package, so a
-  package removed and added again later is held again.
+- **The host owns holds** (`ManagerHolds` in `hostHolds.ts`, over `holds.ts`): each holding
+  manager's `setHold`, the marks the view shows, the packages a bulk change plans from, and the
+  check after a run go through it. A new hold is accepted only for a project of the latest discovery
+  and a package the host lists there; a release always is. The stored list is read as untrusted:
+  each entry is checked, its name put in canonical form again, and one the manager's rule refuses is
+  dropped; every comparison goes through that one guarded step, so a name the rule refuses is never
+  held and never throws. At most 1,000 holds are kept; when that is full, holds on a project or
+  package no longer listed make room before a new hold is refused. Until then a hold outlives its
+  package, so a package removed and added again later is held again.
 - **A held package is left out of Update all, Update selected, its row's Update and Consolidate.**
   Installing a version chosen in its details still works: that is an explicit choice. The host
   leaves held installs out of every such plan itself; the view's marks are only presentation.
@@ -505,14 +506,10 @@ rows can be chosen (those its own Update all would move) and what an update send
   `Directory.Packages.props` change together, so changing one would move the held one too. Each
   manager names the group (`workspaceShareGroup`, `projectShareGroup`); an install in a group that
   holds the package is marked held through it, and Release is offered only where the hold is the
-  project's own. In Maven, an edit can reach a held declaration in more ways than can be listed (a
-  property, a compound version, a parent's management, a BOM imported at a property, a BOM another
-  BOM imports, a BOM that is a workspace module, a property set from another), so the host does not
-  list them: it asks the resolver. Before a change is made, the planned edits are applied in memory
-  and the workspace read again by the same model builder that reads versions for the view; when that
-  moves a held declaration, halving finds the edits that do, alone or together, and only those are
-  left out, naming the held one. It fails closed, and the marks are found the same way, asking no
-  repository; the Maven design's Holds section has the rules (`holdCheck.ts`).
+  project's own. Maven has no holds yet: an edit there can reach a held declaration in more ways
+  than a share group can name (a property, a parent's management, a BOM imported at a property), so
+  its holds come in a follow-up, with a check that asks the resolver. Until then the Maven view has
+  tick boxes and Update selected but no Hold, and Update all and Consolidate behave as before.
 - **A tool can still move a held package.** Holding keeps a package out of the changes chosen here,
   not out of what a tool resolves while it makes another: Go's minimal version selection can raise a
   held module that another requirement needs, and `cargo`, `npm`, `uv`, `pub` and `composer` can

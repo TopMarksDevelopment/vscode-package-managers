@@ -11,8 +11,6 @@ import {
   NO_FILTERS_BUTTON,
   setFiltersButton,
 } from '../../../../src/family/extension/filtersButton';
-import { HoldStore } from '../../../../src/family/extension/holds';
-import { ManagerHolds } from '../../../../src/family/extension/hostHolds';
 import { toErrorMessage } from '../../../../src/family/extension/sourcePlace';
 import type { UserInteraction } from '../../../../src/family/extension/userInteraction';
 import { vscodeUserInteraction } from '../../../../src/family/extension/userInteraction';
@@ -36,16 +34,6 @@ import type {
   SearchResultItem,
 } from '../shared/model';
 import type { Plan, PlanInput } from './changePlan';
-import { installKey } from './placement';
-import type { HoldCheckPorts } from './holdCheck';
-import {
-  holdCheckPorts,
-  HoldCheckStopped,
-  LatestCheck,
-  placesReachingHolds,
-  planHeldWithProgress,
-  withoutHold,
-} from './holdCheck';
 import {
   describeShared,
   planConsolidate,
@@ -124,18 +112,11 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
   private checksController: AbortController | undefined;
   private searchController: AbortController | undefined;
   private readonly dependencies: ProviderDependencies;
-  private readonly holds: ManagerHolds<InstalledPackage>;
   private readonly lookups = new Map<string, ArtifactLookup>();
   private latestRefresh: Promise<void> | undefined;
   private operation: string | undefined;
   private readonly changes = new SerialQueue();
   private packages: readonly InstalledPackage[] = [];
-  /** The latest read, which a hold's check reads again with an edit made. */
-  private discovery: Discovery | undefined;
-  /** The places whose change would move a held declaration (see `holdCheck.ts`), for the marks. */
-  private heldReach: ReadonlyMap<string, ReadonlySet<string>> = new Map();
-  /** The background work for the marks, of which a newer run stops the older. */
-  private readonly heldReachCheck = new LatestCheck();
   private pendingTab: PackageTab | undefined;
   private projects: readonly ProjectSummary[] = [];
   private readable: ReadonlySet<string> = new Set();
@@ -160,19 +141,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       ui: vscodeUserInteraction,
       ...dependencies,
     };
-    // A coordinate is case-sensitive, so it is its own canonical form.
-    // Maven runs no tool that resolves: a change is the POM edits planned, so nothing is watched.
-    this.holds = new ManagerHolds(new HoldStore(this.dependencies.state, (name) => name), {
-      log: (message) => this.output.appendLine(message),
-      packages: () => this.packages,
-      projects: () => this.projects,
-      sharedBy: (id, install) => {
-        const target = this.discovery?.changes.versions.get(installKey(id, install));
-        return target !== undefined && this.heldReach.has(target.key);
-      },
-      showError: (message) => this.dependencies.ui.showError(message),
-      showWarning: (message) => this.dependencies.ui.showWarning(message),
-    });
   }
 
   public resolveWebviewView(view: vscode.WebviewView): void {
@@ -273,7 +241,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
 
           this.projects = discovery.projects;
           this.packages = discovery.packages;
-          this.discovery = discovery;
           this.readable = discovery.readable;
           this.repositoryDeclarations = discovery.repositoryDeclarations;
           this.settingsNamed = discovery.settingsNamed;
@@ -281,7 +248,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
           this.status = 'ready';
           await this.postState();
           void this.runChecks(generation);
-          void this.findHeldReach();
         } catch (error) {
           this.output.appendLine(`Refresh failed: ${toErrorMessage(error)}`);
 
@@ -368,7 +334,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
             ? `Consolidating ${message.ids[0] ?? ''}`
             : `Consolidating ${formatCount(message.ids.length, 'artifact')}`,
           (input) => planConsolidate(input, message),
-          true,
         );
       case 'filtersState':
         return setFiltersButton(FILTERS_CONTEXT, message);
@@ -384,7 +349,6 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
             ? `Updating ${message.ids[0] ?? ''}`
             : `Updating ${formatCount(message.ids.length, 'artifact')}`,
           (input) => planUpdate(input, message),
-          true,
         );
       case 'loadPackageDetails':
         return this.loadDetails(message.requestId, message.id);
@@ -398,66 +362,9 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
         return this.postPendingTab();
       case 'search':
         return this.search(message.requestId, message.query);
-      case 'setHold':
-        return this.setHold(message.id, message.projectUris, message.held);
       case 'setIncludePrerelease':
         await this.dependencies.state.update(INCLUDE_PRERELEASE_KEY, message.includePrerelease);
         return this.postState();
-    }
-  }
-
-  /**
-   * Holds or releases an artifact in projects the host knows. Only the workspace's own storage
-   * changes, so no trust is needed: a hold only ever narrows what a change may touch.
-   */
-  private async setHold(id: string, projectUris: readonly string[], held: boolean): Promise<void> {
-    await this.holds.set({ held, id, projectUris });
-
-    // A released hold's marks go now, not when the work below ends; a new hold's come with it.
-    if (!held) {
-      this.heldReach = withoutHold(this.heldReach, { id, projectUris });
-    }
-
-    await this.postState();
-    void this.findHeldReach();
-  }
-
-  /** One hold check's ports (see `holdCheckPorts`); `keptOnly` for the marks, which ask nothing. */
-  private holdPorts(keptOnly: boolean): HoldCheckPorts {
-    return holdCheckPorts({
-      central: this.dependencies.central,
-      files: this.dependencies.files,
-      isHeld: (projectUri, id) => this.holds.isHeld(projectUri, id),
-      keptOnly,
-      settings: this.settings ?? {},
-    });
-  }
-
-  /**
-   * Works out, in the background, which places a change of would move a held declaration. Newer
-   * work stops the older, which is no longer what the view shows.
-   */
-  private async findHeldReach(): Promise<void> {
-    const signal = this.heldReachCheck.begin();
-    const discovery = this.discovery;
-
-    if (!discovery) {
-      return;
-    }
-
-    try {
-      const reach = await placesReachingHolds(discovery, this.holdPorts(true), {
-        signal,
-      });
-
-      if (!signal.aborted) {
-        this.heldReach = reach;
-        await this.postState();
-      }
-    } catch (error) {
-      if (!(error instanceof HoldCheckStopped)) {
-        this.output.appendLine(`Working out what holds share failed: ${toErrorMessage(error)}`);
-      }
     }
   }
 
@@ -466,12 +373,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
    * (not from what was last shown), confirmed when an edit changes a project that was not chosen,
    * run file by file, reported, and the view read again from what is on disk.
    */
-  private async change(
-    title: string,
-    plan: (input: PlanInput) => Plan,
-    /** Update and Consolidate: holds keep what they hold, and what an edit would move with it. */
-    held = false,
-  ): Promise<void> {
+  private async change(title: string, plan: (input: PlanInput) => Plan): Promise<void> {
     const { ui } = this.dependencies;
 
     if (!vscode.workspace.isTrusted) {
@@ -491,7 +393,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
     try {
       await this.changes.run(async () => {
         const discovery = await this.discover();
-        const input: PlanInput = {
+        const planned = plan({
           changes: discovery.changes,
           displayPath: (location) => this.dependencies.files.displayPath(location),
           packages: withChecks(
@@ -503,17 +405,7 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
             this.where,
           ),
           projects: discovery.projects,
-        };
-        const planned = held
-          ? await planHeldWithProgress(ui, title, plan, input, this.holdPorts(false))
-          : plan(input);
-
-        if (!planned) {
-          ui.showInformation(
-            `${title} was cancelled while holds were checked. Nothing was changed.`,
-          );
-          return;
-        }
+        });
 
         if (
           planned.shared.length > 0 &&
@@ -572,15 +464,13 @@ export class PackageManagerViewProvider implements vscode.WebviewViewProvider, v
       lookupPlace: this.where,
       lookupInProgress:
         this.checking || [...this.lookups.values()].some((lookup) => lookup.status === 'pending'),
-      packages: this.holds.marked(
-        withChecks(
-          this.packages,
-          this.lookups,
-          this.audits,
-          this.includePrerelease,
-          trusted,
-          this.where,
-        ),
+      packages: withChecks(
+        this.packages,
+        this.lookups,
+        this.audits,
+        this.includePrerelease,
+        trusted,
+        this.where,
       ),
       projects: this.projects,
       sources: this.sources(),

@@ -33,8 +33,6 @@ export interface PlannedEdit {
   /** Phrased: "the property guava.version in pom.xml". */
   readonly description: string;
   readonly edit: PomEdit;
-  /** The place a version change sets (`VersionTarget.key`); absent for an addition or a removal. */
-  readonly key?: string;
 }
 
 /** The edits of one POM, written together; the text they were planned from, to notice a change. */
@@ -65,14 +63,6 @@ export interface Plan {
 export interface PlanInput {
   readonly changes: ChangeIndex;
   readonly displayPath: (location: string) => string;
-  /**
-   * Edits a hold keeps as they are, by the key of the place they set, each with why: one that would
-   * change a held declaration's version, as `holdCheck.ts` finds by reading the workspace again with
-   * the edit made. Update and Consolidate leave a move to such a place out, and never move a held
-   * declaration itself (`isHeld`). Install and Remove ignore both.
-   */
-  readonly blocked?: ReadonlyMap<string, string>;
-  readonly isHeld?: (projectUri: string, id: string) => boolean;
   readonly packages: readonly InstalledPackage[];
   readonly projects: readonly ProjectSummary[];
 }
@@ -125,46 +115,9 @@ function planMoves(
   parts: PlanParts = emptyParts(),
 ): Plan {
   const byTarget = new Map<string, { readonly moves: Move[]; readonly target: VersionTarget }>();
-  let index: Map<string, { readonly id: string; readonly install: PackageInstall }[]> | undefined;
-  // Each declaration by the place its version is set, built once when an edit needs it.
-  const setBy = (): Map<string, { readonly id: string; readonly install: PackageInstall }[]> => {
-    if (!index) {
-      index = new Map();
-
-      for (const entry of input.packages) {
-        for (const install of entry.installs) {
-          const key = input.changes.versions.get(installKey(entry.id, install))?.key;
-
-          if (key !== undefined) {
-            const here = index.get(key) ?? [];
-            here.push({ id: entry.id, install });
-            index.set(key, here);
-          }
-        }
-      }
-    }
-
-    return index;
-  };
 
   for (const move of moves) {
     const target = input.changes.versions.get(installKey(move.id, move.install));
-
-    if (input.isHeld?.(move.install.projectUri, move.id)) {
-      parts.skipped.push({
-        name: move.id,
-        project: move.install.projectName,
-        reason: 'It is held.',
-      });
-      continue;
-    }
-
-    const blocked = target && input.blocked?.get(target.key);
-
-    if (blocked) {
-      parts.skipped.push({ name: move.id, project: move.install.projectName, reason: blocked });
-      continue;
-    }
 
     if (!target) {
       parts.skipped.push({
@@ -198,22 +151,21 @@ function planMoves(
         : { dependency: target.dependency, kind: 'setVersion', value: version };
 
     parts.edits.push({
-      edit: { affects: target.affects, description: target.description, edit, key: target.key },
+      edit: { affects: target.affects, description: target.description, edit },
       location: target.location,
     });
 
     // Every declaration this one place sets, wherever it is, is expected at the new version.
-    for (const { id, install } of setBy().get(target.key) ?? []) {
-      parts.expectations.push({ ...identity(id, install), kind: 'version', version });
+    for (const entry of input.packages) {
+      for (const install of entry.installs) {
+        if (input.changes.versions.get(installKey(entry.id, install))?.key === target.key) {
+          parts.expectations.push({ ...identity(entry.id, install), kind: 'version', version });
+        }
+      }
     }
   }
 
   return finish(input, parts, asked);
-}
-
-function ignoringHolds(input: PlanInput): PlanInput {
-  const { blocked: _blocked, isHeld: _held, ...rest } = input;
-  return rest;
 }
 
 interface PlanParts {
@@ -352,8 +304,7 @@ export function planInstall(
     });
   }
 
-  // An explicit version is not held back (see `PlanInput.isHeld`).
-  return planMoves(ignoringHolds(input), moves, new Set(request.projectUris), parts);
+  return planMoves(input, moves, new Set(request.projectUris), parts);
 }
 
 /** Uninstall removes each chosen project's own declarations; an inherited one is left, with where. */

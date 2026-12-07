@@ -89,50 +89,35 @@ export function fixtureWorkspace(folder: string): Map<string, string> {
 export class FakeCentral {
   public readonly requests: { readonly options: unknown; readonly url: string }[] = [];
   private readonly poms = new Map<string, string>();
-  private readonly failures = new Map<string, number>();
 
   /** `coordinates` is `group:artifact:version`. */
   public add(coordinates: string, text: string): this {
-    this.poms.set(pomUrl(coordinates), text);
-    return this;
-  }
-
-  /** Answers this POM with an HTTP failure (500, say) instead of the POM or a 404. */
-  public fail(coordinates: string, status: number): this {
-    this.failures.set(pomUrl(coordinates), status);
+    const [groupId = '', artifactId = '', version = ''] = coordinates.split(':');
+    this.poms.set(
+      `https://repo.maven.apache.org/maven2/${groupId.replaceAll('.', '/')}/${artifactId}/${version}/${artifactId}-${version}.pom`,
+      text,
+    );
     return this;
   }
 
   public readonly client: HttpClient = (url, options) => {
     this.requests.push({ options, url });
     const text = this.poms.get(url);
-    const failure = this.failures.get(url);
     const response: HttpResponse =
-      failure !== undefined
+      text === undefined
         ? {
             json: () => Promise.reject(new Error('no body')),
-            status: failure,
+            status: 404,
             text: () => Promise.resolve(''),
           }
-        : text === undefined
-          ? {
-              json: () => Promise.reject(new Error('no body')),
-              status: 404,
-              text: () => Promise.resolve(''),
-            }
-          : {
-              json: () => Promise.reject(new Error('not JSON')),
-              status: 200,
-              text: () => Promise.resolve(text),
-            };
+        : {
+            json: () => Promise.reject(new Error('not JSON')),
+            status: 200,
+            text: () => Promise.resolve(text),
+          };
 
     return Promise.resolve(response);
   };
-}
-
-function pomUrl(coordinates: string): string {
-  const [groupId = '', artifactId = '', version = ''] = coordinates.split(':');
-  return `https://repo.maven.apache.org/maven2/${groupId.replaceAll('.', '/')}/${artifactId}/${version}/${artifactId}-${version}.pom`;
 }
 
 /** The four remote POMs of the reactor fixture, as Central would serve them. */
