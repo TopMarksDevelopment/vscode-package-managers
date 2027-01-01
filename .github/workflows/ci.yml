@@ -129,7 +129,7 @@ jobs:
       # everything. Each is a pinned phar checked against the hash kept in the repository.
       - name: Set up PHP for the Composer versions
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           # By default setup-php writes the job's GitHub token into Composer's global auth.json,
